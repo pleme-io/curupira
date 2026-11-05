@@ -1,3 +1,4 @@
+use kotae::{Answer, Authority, Outcome};
 use serde::{Deserialize, Serialize};
 
 use curupira_sites::app::{AxAction, AxOp, AxPerform, AxReady};
@@ -88,7 +89,7 @@ pub enum Response {
         action: String,
         performed: AxPerform,
         #[serde(skip_serializing_if = "Option::is_none")]
-        authorized_by: Option<String>,
+        authorized_by: Option<Authority>,
     },
     Absent {
         action: String,
@@ -102,6 +103,8 @@ pub enum Response {
     },
     Refused {
         reason: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        legal: Vec<String>,
     },
     Survey(SurveyReport),
     Tests(TestsReport),
@@ -224,7 +227,7 @@ pub fn trusted(host: &impl Host) -> Response {
 }
 
 pub fn execute<H: Host>(host: &H, verb: Verb, req: &Request, authorized_by: Option<&str>) -> Response {
-    let grant = authorized_by.map(str::trim).filter(|g| !g.is_empty());
+    let grant = Authority::parse(authorized_by);
     match (verb, &req.op) {
         (Verb::Goto, AxOp::Ready { ready }) => {
             let timeout = req.timeout_ms.unwrap_or(READY_TIMEOUT_MS);
@@ -237,10 +240,10 @@ pub fn execute<H: Host>(host: &H, verb: Verb, req: &Request, authorized_by: Opti
             with_app(host, &req.bundle_id, false, |t| Response::Read(read(t, spec, *limit, Walk::default())))
         }
         (Verb::Act, AxOp::Act { action }) => {
-            if let Some(refusal) = gate(action, grant, req.value.as_deref()) {
+            if let Some(refusal) = gate(action, &grant, req.value.as_deref()) {
                 return refusal;
             }
-            with_app(host, &req.bundle_id, false, |t| act(host, t, action, grant, req.value.as_deref()))
+            with_app(host, &req.bundle_id, false, |t| act(host, t, action, grant.as_ref().ok(), req.value.as_deref()))
         }
         (v, op) => Response::InvalidRequest {
             message: format!(
@@ -260,20 +263,26 @@ pub fn execute<H: Host>(host: &H, verb: Verb, req: &Request, authorized_by: Opti
     }
 }
 
-fn gate(action: &AxAction, grant: Option<&str>, value: Option<&str>) -> Option<Response> {
-    if action.effect == Effect::Mutate && grant.is_none() {
+fn gate(action: &AxAction, grant: &Result<Authority, Answer>, value: Option<&str>) -> Option<Response> {
+    if let (Effect::Mutate, Err(refusal)) = (action.effect, grant) {
+        let (because, legal) = match refusal {
+            Outcome::Refused { because, legal } => (because.as_str(), legal.clone()),
+            other => (other.outcome(), vec![Authority::LEGAL.to_string()]),
+        };
         return Some(Response::Refused {
             reason: format!(
-                "'{}' MUTATES the host ({}). Pass --authorized-by with the operator's explicit \
+                "'{}' MUTATES the host ({}): {because}. Pass --authorized-by with the operator's explicit \
                  go-ahead for this specific action.",
                 action.name,
                 if action.describes.is_empty() { "changes state" } else { &action.describes }
             ),
+            legal,
         });
     }
     if action.perform == AxPerform::SetValue && value.is_none() {
         return Some(Response::Refused {
             reason: format!("'{}' sets a value and needs one: pass value in the request", action.name),
+            legal: Vec::new(),
         });
     }
     None
@@ -283,7 +292,7 @@ fn act<H: Host>(
     host: &H,
     tree: &H::Tree,
     action: &AxAction,
-    grant: Option<&str>,
+    grant: Option<&Authority>,
     value: Option<&str>,
 ) -> Response {
     let res = resolve(tree, &action.locator, Walk::default());
@@ -299,7 +308,7 @@ fn act<H: Host>(
                 Ok(()) => Response::Acted {
                     action: action.name.clone(),
                     performed: action.perform,
-                    authorized_by: grant.map(str::to_string),
+                    authorized_by: grant.cloned(),
                 },
                 Err(f) => fault(&f, host),
             }

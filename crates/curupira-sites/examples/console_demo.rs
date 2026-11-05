@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use curupira_sites::Authority;
 use curupira_sites::profile::{self, Authorization, ConsoleProfile};
 use curupira_sites::emit;
 
@@ -79,13 +80,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(e) => println!("observe/delete : {e}"),
     }
 
-    let wrong = Authorization::grant("cluster.refresh", "operator ok'd a refresh");
+    let wrong = Authorization::grant("cluster.refresh", Authority::parse(Some("operator ok'd a refresh")).map_err(|r| r.render())?);
     match profile::plan_mutate(&profile, "cluster", "delete-cluster", &wrong) {
         Ok(_) => println!("UNEXPECTED: a grant for one action authorized another"),
         Err(e) => println!("wrong grant    : {e}"),
     }
 
-    let right = Authorization::grant("cluster.delete-cluster", "operator said: yes, tear it down");
+    let right = Authorization::grant("cluster.delete-cluster", Authority::parse(Some("operator said: yes, tear it down")).map_err(|r| r.render())?);
     let mutation = profile::plan_mutate(&profile, "cluster", "delete-cluster", &right)?;
     println!("granted        : effect={:?} by={:?}", mutation.effect, mutation.authorized_by);
     println!("click JS       : {}", emit::emit_click(&mutation.locator)?);

@@ -1,12 +1,12 @@
 {
   "schema_version": 2,
-  "cargo_lock_sha256": "a3f45b9a074fde440bb2908be5eefe6dbb881448d357b09d6d3894ac5ed194e3",
+  "cargo_lock_sha256": "dad8ed7798ef45d01259c0b643486f75bd6606c96321049c089e96ec1fe2659c",
   "manifest_sha256": {
-    "Cargo.toml": "8d2777427a14b004425d737fa293136e6fceb714f33f3e8df02773f0f9563bad",
+    "Cargo.toml": "2d935ab4401d5fbff227825d322c59e90b970bfbf9f3f85acc5d5b0683fcdb1b",
     "crates/curupira-akeyless/Cargo.toml": "22d49e891ab53cfb62248edb4d112890b86c0cde28b009db785666f9b3c59b61",
-    "crates/curupira-ax/Cargo.toml": "4bf66770ab9aa0ddceb4e2b346a76b7377ecb2fff8ba539b4ca90f6e06d9de94",
+    "crates/curupira-ax/Cargo.toml": "aeea60b6185752d2bc7587385acd67d385d32f9fd6085d836bbbba324530815b",
     "crates/curupira-e2e/Cargo.toml": "dcea7ef516712fdd458ffb6bb561fa4e34ac57c624a052cc9e3d085a09dc5488",
-    "crates/curupira-sites/Cargo.toml": "80beb7669a210987c5cbe701698aed9e40757ad35c7328559a48d413249fd550",
+    "crates/curupira-sites/Cargo.toml": "09e17e07eac7de758238b67ee1f3b9fed6ca8ab859620abe96faefc98ad1df30",
     "crates/curupira-stack/Cargo.toml": "8fc09bad398d509125e8d8ee7fb4358e723397986b246e56ac7eb41b743ceb93"
   },
   "target_resolves": {
@@ -1195,6 +1195,16 @@
             "tree": "target"
           },
           {
+            "name": "kotae",
+            "package_key": "kotae-0.1.2",
+            "kind": "normal",
+            "features": [],
+            "uses_default_features": true,
+            "optional": false,
+            "target": null,
+            "tree": "target"
+          },
+          {
             "name": "serde",
             "package_key": "serde-1.0.229",
             "kind": "normal",
@@ -1311,6 +1321,16 @@
             "features": [
               "derive"
             ],
+            "uses_default_features": true,
+            "optional": false,
+            "target": null,
+            "tree": "target"
+          },
+          {
+            "name": "kotae",
+            "package_key": "kotae-0.1.2",
+            "kind": "normal",
+            "features": [],
             "uses_default_features": true,
             "optional": false,
             "target": null,
@@ -3781,6 +3801,34 @@
           "std",
           "tz-fat"
         ]
+      },
+      "kotae-0.1.2": {
+        "runtime_dependencies": [
+          {
+            "name": "serde",
+            "package_key": "serde-1.0.229",
+            "kind": "normal",
+            "features": [
+              "derive"
+            ],
+            "uses_default_features": true,
+            "optional": false,
+            "target": null,
+            "tree": "target"
+          },
+          {
+            "name": "serde_json",
+            "package_key": "serde_json-1.0.151",
+            "kind": "normal",
+            "features": [],
+            "uses_default_features": true,
+            "optional": false,
+            "target": null,
+            "tree": "target"
+          }
+        ],
+        "build_dependencies": [],
+        "features": []
       },
       "libc-0.2.189": {
         "runtime_dependencies": [],
@@ -11529,6 +11577,9 @@
     },
     "jiff-core-0.1.0": {
       "edition": "2021"
+    },
+    "kotae-0.1.2": {
+      "edition": "2024"
     },
     "libc-0.2.189": {
       "edition": "2021",

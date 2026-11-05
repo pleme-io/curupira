@@ -38,6 +38,7 @@ pub mod toolgen;
 pub mod window;
 
 pub use error::{Result, SitesError};
+pub use kotae::Authority;
 pub use profile::{Authorization, ConsoleProfile, Effect, Profile, TargetKind};
 pub use terminal::{CmdOut, DRIVER_JS, TerminalConfig};
 pub use toolgen::{Budget, Bundle, OverBudget, FormSignin, Posture, Reconcile, StrayMode, TabMode, SiteBundle, StackProvenance, ToolSpec, Workspace, WorkspaceTab};

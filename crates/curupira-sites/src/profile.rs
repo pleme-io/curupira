@@ -39,6 +39,7 @@
 //! control — and it makes every deliberate one appear in a diff as the word
 //! `grant`, which is greppable in review. Do not round this up.
 
+use kotae::Authority;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -63,12 +64,13 @@ pub enum Effect {
 /// An explicit operator grant to perform one mutating action.
 ///
 /// Constructed only through [`Authorization::grant`], whose argument is the
-/// operator's own words. It is carried by value into [`plan_mutate`] so a
-/// mutating plan cannot be built without one being written at the call site.
+/// operator's own words as a parsed [`Authority`], so a blank note has no
+/// value. It is carried by value into [`plan_mutate`] so a mutating plan cannot
+/// be built without one being written at the call site.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authorization {
     granted_for: String,
-    note: String,
+    note: Authority,
 }
 
 impl Authorization {
@@ -77,8 +79,8 @@ impl Authorization {
     /// `note` is what the operator actually said, kept so a later reader of a
     /// log or a diff can see the authority rather than infer it.
     #[must_use]
-    pub fn grant(action_name: impl Into<String>, note: impl Into<String>) -> Self {
-        Self { granted_for: action_name.into(), note: note.into() }
+    pub fn grant(action_name: impl Into<String>, note: Authority) -> Self {
+        Self { granted_for: action_name.into(), note }
     }
 
     /// The action this grant was issued for.
@@ -89,7 +91,7 @@ impl Authorization {
 
     /// The operator's words.
     #[must_use]
-    pub fn note(&self) -> &str {
+    pub fn note(&self) -> &Authority {
         &self.note
     }
 }
@@ -717,7 +719,7 @@ pub struct ActionPlan {
     /// Present only for [`Effect::Mutate`]; carries the operator's words so the
     /// grant travels with the plan into logs rather than being lost at the call
     /// site.
-    pub authorized_by: Option<String>,
+    pub authorized_by: Option<Authority>,
 }
 
 /// Plan navigation to a page.
@@ -781,7 +783,7 @@ pub fn plan_mutate(
         action: a.name.clone(),
         locator: a.locator.clone(),
         effect: a.effect,
-        authorized_by: Some(auth.note().to_string()),
+        authorized_by: Some(auth.note().clone()),
     })
 }
 
@@ -1013,7 +1015,7 @@ pages: []
     fn a_grant_authorizes_exactly_one_action() {
         // The failure this prevents: one approval becoming a general licence.
         let p = profile();
-        let auth = Authorization::grant("cluster.refresh", "operator said go ahead");
+        let auth = Authorization::grant("cluster.refresh", Authority::parse(Some("operator said go ahead")).unwrap());
         let err = plan_mutate(&p, "cluster", "delete-cluster", &auth).unwrap_err();
         assert!(err.to_string().contains("a grant authorizes one action"));
     }
@@ -1021,10 +1023,26 @@ pages: []
     #[test]
     fn a_matching_grant_plans_and_carries_the_operators_words() {
         let p = profile();
-        let auth = Authorization::grant("cluster.delete-cluster", "yes, tear it down");
+        let auth = Authorization::grant("cluster.delete-cluster", Authority::parse(Some("yes, tear it down")).unwrap());
         let plan = plan_mutate(&p, "cluster", "delete-cluster", &auth).unwrap();
         assert_eq!(plan.effect, Effect::Mutate);
-        assert_eq!(plan.authorized_by.as_deref(), Some("yes, tear it down"));
+        assert_eq!(plan.authorized_by.as_ref().map(Authority::as_str), Some("yes, tear it down"));
+    }
+
+    #[test]
+    fn a_grant_note_is_a_named_authority_refused_when_missing_or_blank() {
+        for (row, raw) in [("missing", None), ("blank", Some("")), ("whitespace", Some("  \t "))] {
+            match Authority::parse(raw) {
+                Err(kotae::Outcome::Refused { legal, .. }) => {
+                    assert_eq!(legal, vec![Authority::LEGAL.to_string()], "{row}");
+                }
+                other => panic!("{row}: expected refused, got {other:?}"),
+            }
+        }
+        let p = profile();
+        let note = Authority::parse(Some("  yes, tear it down \n")).unwrap();
+        let plan = plan_mutate(&p, "cluster", "delete-cluster", &Authorization::grant("cluster.delete-cluster", note)).unwrap();
+        assert_eq!(plan.authorized_by.as_ref().map(Authority::as_str), Some("yes, tear it down"));
     }
 
     #[test]

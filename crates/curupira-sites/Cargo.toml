@@ -21,6 +21,7 @@ path = "src/main.rs"
 # duplication, including ring's C/asm build. Everything here is sync.
 [dependencies]
 clap.workspace = true
+kotae.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true

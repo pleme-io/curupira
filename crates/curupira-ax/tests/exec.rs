@@ -61,6 +61,24 @@ fn a_mutating_act_without_a_grant_is_refused_before_the_app_is_touched() {
 }
 
 #[test]
+fn a_mutating_act_parses_its_grant_as_a_named_authority() {
+    for (row, raw) in [("missing", None), ("blank", Some("")), ("whitespace", Some(" \t\n "))] {
+        let tree = calculator();
+        let host = FakeHost::running(tree.clone());
+        let j = outcome(&exec::execute(&host, Verb::Act, &request(&op("keypad", "act", "clear"), &json!({})), raw));
+        assert_eq!(j["outcome"], "refused", "{row}");
+        assert_eq!(j["legal"], json!([kotae::Authority::LEGAL]), "{row}");
+        assert!(host.opened().is_empty(), "{row}: refused before the app is opened");
+        assert!(tree.log().is_empty(), "{row}");
+    }
+    let tree = calculator();
+    let host = FakeHost::running(tree.clone());
+    let j = outcome(&exec::execute(&host, Verb::Act, &request(&op("keypad", "act", "clear"), &json!({})), Some("  operator: clear it \n")));
+    assert_eq!(j, json!({"outcome":"acted","action":"clear","performed":"press","authorized_by":"operator: clear it"}));
+    assert_eq!(tree.log(), vec!["press AXButton:All Clear".to_string()]);
+}
+
+#[test]
 fn a_mutating_act_with_a_grant_presses_the_one_matching_control() {
     let tree = calculator();
     let host = FakeHost::running(tree.clone());

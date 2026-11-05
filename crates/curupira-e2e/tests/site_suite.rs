@@ -25,6 +25,7 @@ fn signin_profile() -> ConsoleProfile {
         name: "sign-in".into(),
         route: "/".into(),
         tab: None,
+        window: None,
         ready: vec![ReadySignal::SelectorPresent("body".into())],
         reads: vec![
             Read { name: "heading".into(), locator: Locator::Selector("#head".into()), kind: ReadKind::Text },

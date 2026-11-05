@@ -20,4 +20,4 @@ pub use client::{AkeylessClient, Credential, NewIdentity, Session};
 pub use error::{AkeylessError, Result};
 
 // Re-export the shared gate so consumers get ONE Effect/Authorization, not a copy.
-pub use curupira_sites::{Authorization, Effect};
+pub use curupira_sites::{Authority, Authorization, Effect};

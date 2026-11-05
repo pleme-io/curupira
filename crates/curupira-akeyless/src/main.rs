@@ -24,7 +24,7 @@ use std::io::Read as _;
 
 use clap::parser::ValueSource;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
-use curupira_akeyless::{AkeylessClient, Authorization, Credential};
+use curupira_akeyless::{AkeylessClient, Authority, Authorization, Credential};
 
 #[derive(Parser)]
 #[command(name = "curupira-akeyless", about = "Typed, gated client for the akeyless API")]
@@ -178,6 +178,11 @@ async fn main() -> std::process::ExitCode {
     }
 }
 
+fn create_api_key_grant(name: &str, grant: Option<&str>) -> Result<Authorization, String> {
+    let note = Authority::parse(grant).map_err(|refusal| refusal.render())?;
+    Ok(Authorization::grant(format!("akeyless.create-api-key:{name}"), note))
+}
+
 async fn run(cli: Cli, matches: &clap::ArgMatches) -> Result<String, String> {
     let credential = build_credential(&cli, matches)?;
     let client = AkeylessClient::new(&cli.url);
@@ -204,9 +209,7 @@ async fn run(cli: Cli, matches: &clap::ArgMatches) -> Result<String, String> {
             serde_json::to_string_pretty(&out).map_err(|e| e.to_string())
         }
         Cmd::CreateApiKey { name, grant } => {
-            // The grant is required by the type below; recording it here is what
-            // turns "the operator said go ahead" into an auditable fact.
-            let auth = Authorization::grant(format!("akeyless.create-api-key:{name}"), grant);
+            let auth = create_api_key_grant(&name, Some(&grant))?;
             let id = client
                 .create_api_key_auth_method(&session, &name, &auth)
                 .await
@@ -288,6 +291,18 @@ mod tests {
 
     /// `--access-key-stdin` was the original spelling; keeping it as an alias
     /// means the rename to `--secret-stdin` does not break an existing caller.
+    #[test]
+    fn a_create_grant_is_parsed_as_a_named_authority() {
+        for (row, raw) in [("missing", None), ("blank", Some("")), ("whitespace", Some(" \t\n "))] {
+            let refusal: serde_json::Value = serde_json::from_str(&create_api_key_grant("svc", raw).unwrap_err()).unwrap();
+            assert_eq!(refusal["outcome"], "refused", "{row}");
+            assert_eq!(refusal["legal"], serde_json::json!([Authority::LEGAL]), "{row}");
+        }
+        let auth = create_api_key_grant("svc", Some("  operator: create svc  ")).unwrap();
+        assert_eq!(auth.granted_for(), "akeyless.create-api-key:svc");
+        assert_eq!(auth.note().as_str(), "operator: create svc");
+    }
+
     #[test]
     fn the_old_stdin_flag_still_parses_as_an_alias() {
         let m = Cli::command().try_get_matches_from(vec![

@@ -307,7 +307,8 @@ mod tests {
         // This does not call the network; it proves the Authorization the mutating
         // verb demands is constructed from the operator's own words and carries
         // them, so an audit reads the authority rather than inferring it.
-        let auth = Authorization::grant("akeyless.create-api-key:svc", "operator: create the svc account");
+        let note = curupira_sites::Authority::parse(Some("operator: create the svc account")).unwrap();
+        let auth = Authorization::grant("akeyless.create-api-key:svc", note);
         assert_eq!(auth.granted_for(), "akeyless.create-api-key:svc");
     }
 }
