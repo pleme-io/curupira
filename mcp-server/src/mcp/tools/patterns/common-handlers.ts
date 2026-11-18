@@ -4,6 +4,7 @@
  */
 
 import type { ToolResult } from '../registry.js';
+import { scrub } from '../../../security/secrets.js';
 import type { ExecutionContext } from '../base-tool-provider.js';
 import type { ILogger } from '../../../core/interfaces/logger.interface.js';
 import type { IValidator, Schema } from '../../../core/interfaces/validator.interface.js';
@@ -86,7 +87,7 @@ export async function withCDPCommand<TParams, TResult>(
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     context.logger.error(
-      { method, params, error: errorMessage },
+      { method, params: scrub(params), error: scrub(errorMessage) },
       'CDP command failed'
     );
     return Result.err(`CDP command ${method} failed: ${errorMessage}`);

@@ -10,6 +10,7 @@ import { BaseToolProvider } from '../base-tool-provider.js';
 import type { Schema } from '../../../core/interfaces/validator.interface.js';
 import type { ToolResult } from '../registry.js';
 import { withCDPCommand, withScriptExecution } from '../patterns/common-handlers.js';
+import { REDACTED, resolveValue } from '../../../security/secrets.js';
 import { domToolSchemas } from '../schemas/dom-schemas.js';
 
 // Schema definitions
@@ -199,19 +200,24 @@ class DOMToolProvider extends BaseToolProvider {
         'Set value of an input element',
         setValueSchema,
         async (args, context) => {
+          let resolved;
+          try {
+            resolved = await resolveValue(args.value);
+          } catch (error) {
+            return { success: false, error: error instanceof Error ? error.message : String(error) };
+          }
           const script = `
             (() => {
               const element = document.querySelector('${args.selector}');
               if (!element) {
                 return { success: false, error: 'Element not found' };
               }
-              
+
               if (!('value' in element)) {
                 return { success: false, error: 'Element does not have a value property' };
               }
-              
-              // Set the value
-              element.value = ${JSON.stringify(args.value)};
+
+              element.value = ${JSON.stringify(resolved.value)};
               
               // Trigger input and change events
               const inputEvent = new Event('input', { bubbles: true });
@@ -224,13 +230,14 @@ class DOMToolProvider extends BaseToolProvider {
                 element: {
                   tagName: element.tagName.toLowerCase(),
                   id: element.id || null,
-                  value: element.value
+                  value: ${resolved.secret} || element.type === 'password' ? ${JSON.stringify(REDACTED)} : element.value
                 }
               };
             })()
           `;
 
           const result = await withScriptExecution(script, context);
+          resolved.release();
 
           if (result.isErr()) {
             return {

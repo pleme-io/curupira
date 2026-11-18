@@ -41,9 +41,9 @@ export const domToolSchemas = {
         type: 'string', 
         description: 'CSS selector of input element'
       },
-      value: { 
-        type: 'string', 
-        description: 'Value to set'
+      value: {
+        type: 'string',
+        description: 'Value to set. A 1Password reference (op://vault/item/field) is resolved inside curupira and typed into the page; the secret never appears in this call, its result or curupira\'s logs. Use one for every password or token.'
       },
       sessionId: { 
         type: 'string', 

@@ -4,6 +4,7 @@
  */
 
 import WebSocket from 'ws';
+import { scrub } from '../security/secrets.js';
 import { EventEmitter } from 'events';
 import type { 
   SessionId,
@@ -478,7 +479,7 @@ export class ChromeClient implements IChromeClient {
     const id = this.browserMessageId++;
     const message = { id, method, params: params || {} };
     
-    this.logger.debug({ id, method, params }, 'Sending browser command');
+    this.logger.debug({ id, method, params: scrub(params) }, 'Sending browser command');
     
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {

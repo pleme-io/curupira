@@ -22,10 +22,12 @@ const launchSchema: Schema<{
   headless?: boolean;
   userDataDir?: string;
   replaceExisting?: boolean;
+  insecure?: boolean;
 }> = {
   parse: (value) => {
     const obj = (value || {}) as Record<string, unknown>;
     return {
+      insecure: obj.insecure === true,
       port: typeof obj.port === 'number' ? obj.port : 9222,
       url: typeof obj.url === 'string' ? obj.url : undefined,
       headless: typeof obj.headless === 'boolean' ? obj.headless : false,
@@ -225,9 +227,13 @@ class ChromeLaunchToolProvider extends ChromeIndependentToolProvider {
           // Build Chrome arguments
           const chromeArgs = [
             `--remote-debugging-port=${args.port}`,
-            '--remote-debugging-address=0.0.0.0',
-            '--disable-web-security',
-            '--disable-features=VizDisplayCompositor,IsolateOrigins,site-per-process',
+            ...(args.insecure
+              ? [
+                  '--remote-debugging-address=0.0.0.0',
+                  '--disable-web-security',
+                  '--disable-features=VizDisplayCompositor,IsolateOrigins,site-per-process',
+                ]
+              : ['--remote-debugging-address=127.0.0.1', '--disable-features=VizDisplayCompositor']),
             '--disable-background-timer-throttling',
             '--disable-backgrounding-occluded-windows',
             '--disable-renderer-backgrounding',
@@ -415,6 +421,11 @@ class ChromeLaunchToolProvider extends ChromeIndependentToolProvider {
             headless: {
               type: 'boolean',
               description: 'Run Chrome in headless mode (default: false)',
+            },
+            insecure: {
+              type: 'boolean',
+              description:
+                'Default false. True binds the debugging port on every interface and turns off web security and site isolation, for cross-origin testing only; never sign in to a real account in such a browser.',
             },
             replaceExisting: {
               type: 'boolean',
