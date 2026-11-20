@@ -41,6 +41,7 @@ import { readMemoryBook, sampleMemory, enforceMemory } from '../../../guard/memo
 import { profileVerdict, refusal } from '../../../guard/profile.js';
 import { budgetOf, closeCandidates, compileRoutes, isCountable, planTabs, readLedger, recordOpen, writeLedger, type Budget, type OpenPage } from '../../../guard/tabs.js';
 import { applyBounded, boundWindow, knobOf, type TimeWindow } from '../../../guard/window.js';
+import { resolveUploads } from '../../../security/uploads.js';
 
 /** One generated tool, as `curupira-sites` writes it. */
 interface ToolSpec {
@@ -57,6 +58,7 @@ interface ToolSpec {
   effect?: 'observe' | 'mutate';
   describes?: string;
   input?: { submit: 'none' } | { submit: 'enter' } | { submit: 'click'; js: string };
+  upload?: Record<string, never>;
   window?: TimeWindow;
 }
 
@@ -1517,6 +1519,27 @@ export class SiteToolProvider extends ChromeIndependentToolProvider<SiteToolProv
     }
   }
 
+  private async uploadInto(spec: ToolSpec, args: Record<string, unknown>): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> {
+    const verdict = resolveUploads(args?.value);
+    if (!verdict.ok) return { ok: false, error: `'${spec.name}': ${verdict.error}` };
+    const client = this.chromeService.getCurrentClient();
+    if (!client) return { ok: false, error: NOT_CONNECTED };
+    const awake = await this.awake();
+    if (!awake.ok) return awake;
+    try {
+      const res = await client.send<any>('Runtime.evaluate', { expression: spec.js ?? '', returnByValue: false });
+      if (res?.exceptionDetails) return { ok: false, error: `page threw: ${res.exceptionDetails?.text ?? 'unknown'}` };
+      const objectId = res?.result?.objectId;
+      if (typeof objectId !== 'string' || !objectId) {
+        return { ok: false, error: `'${spec.name}': the file input is not on the page` };
+      }
+      await client.send('DOM.setFileInputFiles', { files: verdict.files, objectId });
+      return { ok: true, names: verdict.names };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   /** Which site claims a URL. First match wins; ambiguity is reported, not resolved. */
   private sitesForUrl(url: string): SiteBundle[] {
     return this.bundle.sites.filter((s) => claimsTabs(s) && (s.match ?? []).some((m) => m && url.includes(m)));
@@ -1771,6 +1794,15 @@ export class SiteToolProvider extends ChromeIndependentToolProvider<SiteToolProv
         error:
           `refused: '${label}' belongs to profile '${site.id}', but the active tab is ${url}. ` +
           'Navigate there first, or call site_context to see which profile is live.',
+      };
+    }
+
+    if (spec.upload) {
+      const sent = await this.uploadInto(spec, args);
+      if (!sent.ok) return { success: false, error: sent.error };
+      return {
+        success: true,
+        data: { site: site.id, page: spec.page, kind: spec.kind, ...extra, result: { uploaded: sent.names } },
       };
     }
 

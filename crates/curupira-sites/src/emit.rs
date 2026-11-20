@@ -260,6 +260,11 @@ pub fn emit_focus(loc: &Locator) -> Result<String> {
     ))
 }
 
+pub fn emit_file_target(loc: &Locator) -> Result<String> {
+    let one = emit_locate(loc)?;
+    Ok(format!("(e => (e instanceof HTMLInputElement && e.type === 'file') ? e : null)({one})"))
+}
+
 /// Window key that holds every stream's buffer.
 pub const EVENTS_KEY: &str = "__curupiraEvents";
 

@@ -196,6 +196,31 @@ pub struct Action {
     /// `submit` says how it is sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<TextInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<FileInput>,
+}
+
+impl Action {
+    fn validate_shape(&self, page: &str) -> Result<()> {
+        if self.file.is_none() {
+            return Ok(());
+        }
+        if self.input.is_some() {
+            return Err(SitesError::Config(format!(
+                "action '{page}.{}' declares both 'input' and 'file' — an action types text or \
+                 uploads files, never both",
+                self.name
+            )));
+        }
+        if self.effect != Effect::Mutate {
+            return Err(SitesError::Config(format!(
+                "action '{page}.{}' uploads files but is 'effect: observe' — sending a local \
+                 file to the host changes its state, so an upload is 'effect: mutate'",
+                self.name
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// How a typing action sends what it typed.
@@ -215,6 +240,10 @@ pub struct TextInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submit: Option<Submit>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct FileInput {}
 
 /// A stream of things that appear on a page: new messages, new alerts, new
 /// rows. Watching installs an observer on `within`; every added element that
@@ -469,6 +498,9 @@ impl ConsoleProfile {
                 &format!("action on page '{}'", p.name),
                 p.actions.iter().map(|a| a.name.as_str()),
             )?;
+            for a in &p.actions {
+                a.validate_shape(&p.name)?;
+            }
         }
         Ok(())
     }
@@ -1079,6 +1111,58 @@ pages:
             .unwrap_err()
             .to_string();
         assert!(err.contains("bundle_id") && err.contains("macos-app"), "{err}");
+    }
+
+    fn upload_profile(action: &str) -> Result<ConsoleProfile> {
+        ConsoleProfile::from_yaml(&format!(
+            "id: u\nbase_url: https://x.example.invalid\npages:\n  - name: ticket\n    route: /t\n    actions:\n{action}"
+        ))
+    }
+
+    #[test]
+    fn an_upload_action_parses_and_round_trips() {
+        let p = upload_profile(
+            "      - name: attach\n        locator: !selector \"input#attachment\"\n        effect: mutate\n        describes: attaches evidence\n        file: {}\n",
+        )
+        .unwrap();
+        let a = p.page("ticket").unwrap().action("attach").unwrap();
+        assert_eq!(a.file, Some(FileInput {}));
+        assert!(a.input.is_none());
+        let back = ConsoleProfile::from_yaml(&serde_yaml::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back, p);
+        let json = serde_json::to_value(a).unwrap();
+        assert_eq!(json["file"], serde_json::json!({}));
+        assert!(json.get("input").is_none());
+    }
+
+    #[test]
+    fn an_action_that_both_types_and_uploads_is_refused() {
+        let err = upload_profile(
+            "      - name: attach\n        locator: !selector \"input#attachment\"\n        effect: mutate\n        input: {}\n        file: {}\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("ticket.attach") && err.contains("never both"), "{err}");
+    }
+
+    #[test]
+    fn an_observe_upload_is_refused() {
+        let err = upload_profile(
+            "      - name: attach\n        locator: !selector \"input#attachment\"\n        effect: observe\n        file: {}\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("ticket.attach") && err.contains("effect: mutate"), "{err}");
+    }
+
+    #[test]
+    fn an_unknown_upload_field_is_refused() {
+        let err = upload_profile(
+            "      - name: attach\n        locator: !selector \"input#attachment\"\n        effect: mutate\n        file: {root: /etc}\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("root"), "{err}");
     }
 
     #[test]

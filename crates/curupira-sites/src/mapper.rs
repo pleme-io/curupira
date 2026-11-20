@@ -356,6 +356,7 @@ pub fn draft_profile(id: &str, base_url: &str, surveys: &[PageSurvey]) -> Result
                 locator: choose_locator(&c.text),
                 effect: Effect::Mutate,
                 input: None,
+                file: None,
                 describes: format!(
                     "UNREVIEWED — discovered by the mapper, never driven. Classified mutate \
                      because its effect is unknown; demote to observe only after deciding what \

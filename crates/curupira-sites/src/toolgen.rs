@@ -80,6 +80,8 @@ pub struct ToolSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<CompiledInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload: Option<crate::profile::FileInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<crate::window::TimeWindow>,
 }
 
@@ -490,6 +492,7 @@ pub fn generate(profile: &ConsoleProfile) -> Result<Vec<ToolSpec>> {
                 effect: None,
                 describes: None,
                 input: None,
+                upload: None,
                 window: None,
             });
         }
@@ -518,16 +521,26 @@ pub fn generate(profile: &ConsoleProfile) -> Result<Vec<ToolSpec>> {
                     if a.input.is_some() {
                         with_value(&mut s, "The text to type");
                     }
+                    if a.file.is_some() {
+                        with_value(&mut s, "Absolute path of the file to upload, or several separated by newlines; each must be a regular file under the upload root (CURUPIRA_UPLOAD_ROOT, default ~/.local/share/curupira/uploads)");
+                    }
                     s
                 },
                 program: Program::Js {
-                    js: if a.input.is_some() { emit::emit_focus(&a.locator)? } else { emit::emit_click(&a.locator)? },
+                    js: if a.input.is_some() {
+                        emit::emit_focus(&a.locator)?
+                    } else if a.file.is_some() {
+                        emit::emit_file_target(&a.locator)?
+                    } else {
+                        emit::emit_click(&a.locator)?
+                    },
                 },
                 url_template: None,
                 tab: None,
                 effect: Some(a.effect),
                 describes: Some(a.describes.clone()),
                 input: a.input.as_ref().map(|i| compile_input(i)).transpose()?,
+                upload: a.file.clone(),
                 window: None,
             });
         }
@@ -558,6 +571,7 @@ fn goto_tool(profile: &ConsoleProfile, page: &Page) -> Result<ToolSpec> {
         effect: None,
         describes: None,
         input: None,
+        upload: None,
         window: page.window.clone(),
     })
 }
@@ -585,6 +599,7 @@ pub fn generate_app(profile: &AppProfile) -> Vec<ToolSpec> {
                 effect: None,
                 describes: None,
                 input: None,
+                upload: None,
                 window: None,
             });
         }
@@ -632,6 +647,7 @@ fn app_act_tool(profile: &AppProfile, view: &View, a: &crate::app::AxAction) -> 
         effect: Some(a.effect),
         describes: Some(a.describes.clone()),
         input: None,
+        upload: None,
         window: None,
     }
 }
@@ -652,6 +668,7 @@ fn app_goto_tool(profile: &AppProfile, view: &View) -> ToolSpec {
         effect: None,
         describes: None,
         input: None,
+        upload: None,
         window: None,
     }
 }
@@ -670,6 +687,7 @@ pub fn generate_desktop(profile: &DesktopProfile) -> Vec<ToolSpec> {
         effect: None,
         describes: None,
         input: None,
+        upload: None,
         window: None,
     };
     let mut out = Vec::new();
@@ -883,6 +901,27 @@ pages:
         assert!(send.program.js().unwrap().contains("focus()"));
         let draft = t.iter().find(|x| x.name == "chat_channel_act_draft").unwrap();
         assert_eq!(draft.input, Some(CompiledInput::None));
+    }
+
+    #[test]
+    fn an_upload_action_requires_value_and_grant_and_marks_its_spec() {
+        let p = ConsoleProfile::from_yaml(
+            r#"{"id":"desk","base_url":"https://desk.example.invalid","match":["desk.example.invalid"],
+               "pages":[{"name":"ticket","route":"/t/{id}",
+                 "actions":[{"name":"attach","locator":{"selector":"input#attachment"},"effect":"mutate","describes":"attaches evidence","file":{}}]}]}"#,
+        )
+        .unwrap();
+        let t = generate(&p).unwrap();
+        let up = t.iter().find(|x| x.name == "desk_ticket_act_attach").unwrap();
+        assert_eq!(up.json_schema["required"], serde_json::json!(["authorized_by", "value"]));
+        assert_eq!(up.upload, Some(crate::profile::FileInput {}));
+        assert!(up.input.is_none());
+        assert!(up.program.js().unwrap().contains("e.type === 'file'"));
+        let json = serde_json::to_value(up).unwrap();
+        assert_eq!(json["upload"], serde_json::json!({}));
+        let send = generate(&chat_profile()).unwrap();
+        let send = serde_json::to_value(send.iter().find(|x| x.name == "chat_channel_act_send").unwrap()).unwrap();
+        assert!(send.get("upload").is_none());
     }
 
     #[test]
