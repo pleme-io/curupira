@@ -32,6 +32,7 @@ fn signin_profile() -> ConsoleProfile {
         ],
         actions: vec![],
         events: vec![],
+        window: None,
     };
     let test = PageTest {
         name: "sign-in surface".into(),
