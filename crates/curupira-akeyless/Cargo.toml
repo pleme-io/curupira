@@ -27,7 +27,11 @@ path = "src/main.rs"
 akeyless-api = { git = "https://github.com/pleme-io/akeyless-api.git", rev = "4f455966ecba8789dd1932cf6a725dff2d7031f1" }
 # The borrowed-ground gate lives in curupira-sites; reuse it, do not duplicate it.
 curupira-sites = { path = "../curupira-sites" }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde_yaml.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 clap = { workspace = true, features = ["env"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -22,6 +22,22 @@ pub enum AkeylessError {
     #[error("authentication returned no token (access_id may be wrong, or the method is not an API key)")]
     NoToken,
 
+    #[error("refused '{op}': a mutating call needs an Authorization")]
+    Ungated {
+        op: String,
+    },
+
+    #[error("reading the credential from the browser tab failed: {detail}")]
+    Page {
+        detail: String,
+    },
+
+    #[error("akeyless call '{op}' did not complete: {detail}")]
+    Transport {
+        op: String,
+        detail: String,
+    },
+
     /// A required secret was not supplied through a non-argv channel. The access
     /// KEY is a secret: it is read from the environment or stdin, never a flag,
     /// so it cannot land in a shell history or a process listing.

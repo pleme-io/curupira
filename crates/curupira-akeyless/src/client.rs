@@ -23,6 +23,38 @@ pub struct AkeylessClient {
     config: Configuration,
 }
 
+pub const OBSERVE_EXACT: &[&str] = &["auth", "vault-address", "hmac", "reverse-rbac", "alias-details"];
+
+pub const OBSERVE_PREFIXES: &[&str] = &[
+    "list-", "get-", "describe-", "validate-", "verify-", "calc-password", "encrypt", "decrypt",
+    "sign-", "tokenize", "detokenize", "user-event-last-status", "gateway-get-", "gateway-list-",
+    "kmip-get-", "kmip-list-", "uid-list-",
+];
+
+pub const OBSERVE_SUFFIXES: &[&str] = &["-get", "-list", "-get-value", "-get-details", "-status"];
+
+#[must_use]
+pub fn op_effect(op: &str) -> Effect {
+    let observe = OBSERVE_EXACT.contains(&op)
+        || OBSERVE_PREFIXES.iter().any(|p| op.starts_with(p))
+        || OBSERVE_SUFFIXES.iter().any(|s| op.ends_with(s));
+    if observe { Effect::Observe } else { Effect::Mutate }
+}
+
+#[derive(Debug, Clone)]
+pub struct CallOutcome {
+    pub status: u16,
+    pub body: serde_json::Value,
+    pub latency_ms: u64,
+}
+
+impl CallOutcome {
+    #[must_use]
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+}
+
 /// An authenticated session: a short-lived token plus its expiry, if akeyless
 /// returned one. The token is a bearer secret — `Debug` is deliberately NOT
 /// derived so it cannot be printed into a log by reflex.
@@ -131,7 +163,46 @@ impl AkeylessClient {
     pub fn new(base_url: &str) -> Self {
         let mut config = Configuration::new();
         config.base_path = base_url.trim_end_matches('/').to_string();
+        if let Ok(client) = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(45))
+            .build()
+        {
+            config.client = client;
+        }
         Self { config }
+    }
+
+    pub async fn call(
+        &self,
+        session: Option<&Session>,
+        op: &str,
+        mut body: serde_json::Value,
+        auth: Option<&Authorization>,
+    ) -> Result<CallOutcome> {
+        if op_effect(op) == Effect::Mutate && auth.is_none() {
+            return Err(AkeylessError::Ungated { op: op.to_string() });
+        }
+        if let (Some(s), serde_json::Value::Object(map)) = (session, &mut body) {
+            map.entry("token").or_insert_with(|| serde_json::Value::String(s.token.clone()));
+        }
+        let url = format!("{}/{}", self.config.base_path, op.trim_start_matches('/'));
+        let started = std::time::Instant::now();
+        let resp = self
+            .config
+            .client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| AkeylessError::Transport { op: op.to_string(), detail: e.without_url().to_string() })?;
+        let status = resp.status().as_u16();
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| AkeylessError::Transport { op: op.to_string(), detail: e.without_url().to_string() })?;
+        let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let body = serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text));
+        Ok(CallOutcome { status, body, latency_ms })
     }
 
     /// The effect of each verb, for display/audit — mirrors the fn set below so a

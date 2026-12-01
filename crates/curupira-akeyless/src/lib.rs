@@ -15,8 +15,10 @@
 
 pub mod client;
 pub mod error;
+pub mod page;
+pub mod qualify;
 
-pub use client::{AkeylessClient, Credential, NewIdentity, Session};
+pub use client::{op_effect, AkeylessClient, CallOutcome, Credential, NewIdentity, Session};
 pub use error::{AkeylessError, Result};
 
 // Re-export the shared gate so consumers get ONE Effect/Authorization, not a copy.

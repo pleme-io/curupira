@@ -24,7 +24,7 @@ use std::io::Read as _;
 
 use clap::parser::ValueSource;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
-use curupira_akeyless::{AkeylessClient, Authorization, Credential};
+use curupira_akeyless::{page, qualify, AkeylessClient, Authorization, Credential};
 
 #[derive(Parser)]
 #[command(name = "curupira-akeyless", about = "Typed, gated client for the akeyless API")]
@@ -49,6 +49,15 @@ struct Cli {
     #[arg(long, alias = "access-key-stdin")]
     secret_stdin: bool,
 
+    #[arg(long, requires = "tab_expr")]
+    credential_from_tab: Option<String>,
+
+    #[arg(long, requires = "credential_from_tab")]
+    tab_expr: Option<std::path::PathBuf>,
+
+    #[arg(long, default_value = "http://127.0.0.1:9222")]
+    cdp: String,
+
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -70,6 +79,26 @@ enum Cmd {
         /// The operator's own words authorizing this mutation. Required.
         #[arg(long)]
         grant: String,
+    },
+    Observe {
+        #[arg(long)]
+        op: String,
+        #[arg(long, default_value = "{}")]
+        body: String,
+    },
+    Qualify {
+        #[arg(long)]
+        suite: std::path::PathBuf,
+        #[arg(long)]
+        out: std::path::PathBuf,
+        #[arg(long)]
+        grant: String,
+        #[arg(long)]
+        only: Vec<String>,
+        #[arg(long)]
+        area: Vec<String>,
+        #[arg(long, default_value = "qualify")]
+        label: String,
     },
 }
 
@@ -179,7 +208,14 @@ async fn main() -> std::process::ExitCode {
 }
 
 async fn run(cli: Cli, matches: &clap::ArgMatches) -> Result<String, String> {
-    let credential = build_credential(&cli, matches)?;
+    let credential = match (&cli.credential_from_tab, &cli.tab_expr) {
+        (Some(tab), Some(expr_path)) => {
+            let expr = std::fs::read_to_string(expr_path).map_err(|e| format!("{}: {e}", expr_path.display()))?;
+            let answer = page::evaluate_in_tab(&cli.cdp, tab, &expr).await.map_err(|e| e.to_string())?;
+            page::credential_from_json(&answer).map_err(|e| e.to_string())?
+        }
+        _ => build_credential(&cli, matches)?,
+    };
     let client = AkeylessClient::new(&cli.url);
     let session = client
         .authenticate_with(&credential)
@@ -202,6 +238,40 @@ async fn run(cli: Cli, matches: &clap::ArgMatches) -> Result<String, String> {
         Cmd::ListItems => {
             let out = client.list_items(&session).await.map_err(|e| e.to_string())?;
             serde_json::to_string_pretty(&out).map_err(|e| e.to_string())
+        }
+        Cmd::Observe { op, body } => {
+            let body: serde_json::Value = serde_json::from_str(&body).map_err(|e| format!("--body: {e}"))?;
+            let out = client.call(Some(&session), &op, body, None).await.map_err(|e| e.to_string())?;
+            Ok(format!("{} {}", out.status, serde_json::to_string_pretty(&out.body).map_err(|e| e.to_string())?))
+        }
+        Cmd::Qualify { suite, out, grant, only, area, label } => {
+            let suite = qualify::load_suite(&suite)?;
+            let run_id = qualify::new_run_id();
+            let mut runner = qualify::Runner::new(&client, &session, &suite, run_id.clone(), &grant)?;
+            eprintln!("run {run_id} under {}", runner.root());
+            runner.mint_scoped(&label, &suite.scope_rules).await;
+            for feature in suite
+                .features
+                .iter()
+                .filter(|f| only.is_empty() || only.contains(&f.id))
+                .filter(|f| area.is_empty() || area.contains(&f.area))
+            {
+                runner.run_feature(feature).await;
+                if let Some(r) = runner.receipts().iter().rev().find(|r| r.feature == feature.id && r.phase == "exercise") {
+                    eprintln!("{:8} {:7} {:>6}ms {}", r.outcome, r.area, r.latency_ms, r.feature);
+                }
+            }
+            runner.retire_scoped(&label, &suite.scope_rules).await;
+            runner.residue(&suite.residue).await;
+            let (jsonl, parquet) = qualify::write_receipts(&out, &run_id, runner.receipts())?;
+            let tally = qualify::tally(runner.receipts());
+            let residue_failed = runner.receipts().iter().filter(|r| r.phase != "exercise" && r.outcome != qualify::Outcome::Pass && r.outcome != qualify::Outcome::Off).count();
+            Ok(format!(
+                "run {run_id}\n  tally: {}\n  harness faults (identity, teardown, residue): {residue_failed}\n  receipts: {}\n  parquet: {}",
+                tally.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" "),
+                jsonl.display(),
+                parquet.map_or_else(|| "not written (duckdb unavailable)".to_string(), |p| p.display().to_string())
+            ))
         }
         Cmd::CreateApiKey { name, grant } => {
             // The grant is required by the type below; recording it here is what
