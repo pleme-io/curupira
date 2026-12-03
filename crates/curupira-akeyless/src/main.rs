@@ -24,14 +24,14 @@ use std::io::Read as _;
 
 use clap::parser::ValueSource;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
-use curupira_akeyless::{page, qualify, AkeylessClient, Authorization, Credential};
+use curupira_akeyless::{page, qualify, verify, AkeylessClient, Authorization, Credential};
 
 #[derive(Parser)]
 #[command(name = "curupira-akeyless", about = "Typed, gated client for the akeyless API")]
 struct Cli {
     /// akeyless API base URL, e.g. https://api.akeyless.example
     #[arg(long, env = "AKEYLESS_API_URL", hide_env_values = true)]
-    url: String,
+    url: Option<String>,
 
     /// Authenticate as an API key: the access id (an identifier, not a secret).
     /// Pair with --admin-email at most once; an explicit flag beats the env var.
@@ -55,7 +55,7 @@ struct Cli {
     #[arg(long, requires = "credential_from_tab")]
     tab_expr: Option<std::path::PathBuf>,
 
-    #[arg(long, default_value = "http://127.0.0.1:9222")]
+    #[arg(long, global = true, default_value = "http://127.0.0.1:9222")]
     cdp: String,
 
     #[command(subcommand)]
@@ -99,6 +99,14 @@ enum Cmd {
         area: Vec<String>,
         #[arg(long, default_value = "qualify")]
         label: String,
+    },
+    Verify {
+        #[arg(long)]
+        checks: std::path::PathBuf,
+        #[arg(long)]
+        out: std::path::PathBuf,
+        #[arg(long)]
+        only: Vec<String>,
     },
 }
 
@@ -195,6 +203,9 @@ async fn main() -> std::process::ExitCode {
         Ok(c) => c,
         Err(e) => { eprintln!("{e}"); return std::process::ExitCode::FAILURE; }
     };
+    if let Cmd::Verify { checks, out, only } = &cli.cmd {
+        return run_verify(&cli.cdp, checks, out, only).await;
+    }
     match run(cli, &matches).await {
         Ok(out) => {
             println!("{out}");
@@ -207,7 +218,37 @@ async fn main() -> std::process::ExitCode {
     }
 }
 
+async fn run_verify(cdp: &str, checks: &std::path::Path, out: &std::path::Path, only: &[String]) -> std::process::ExitCode {
+    let file = match verify::load_checks(checks) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return std::process::ExitCode::from(2);
+        }
+    };
+    if let Some(missing) = only.iter().find(|id| !file.checks.iter().any(|c| &c.id == *id)) {
+        eprintln!("error: --only {missing} names no check in {}", checks.display());
+        return std::process::ExitCode::from(2);
+    }
+    let run_id = verify::new_run_id();
+    let receipts = verify::run(cdp, &file, only, &run_id).await;
+    println!("{}", verify::table(&receipts));
+    match verify::write_receipts(out, &run_id, &receipts) {
+        Ok((jsonl, parquet)) => eprintln!(
+            "run {run_id}\n  receipts: {}\n  parquet: {}",
+            jsonl.display(),
+            parquet.map_or_else(|| "not written (duckdb failed or is unavailable)".to_string(), |p| p.display().to_string())
+        ),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return std::process::ExitCode::from(2);
+        }
+    }
+    std::process::ExitCode::from(verify::exit_code(&receipts))
+}
+
 async fn run(cli: Cli, matches: &clap::ArgMatches) -> Result<String, String> {
+    let url = cli.url.clone().ok_or("--url (or AKEYLESS_API_URL) is required for this command")?;
     let credential = match (&cli.credential_from_tab, &cli.tab_expr) {
         (Some(tab), Some(expr_path)) => {
             let expr = std::fs::read_to_string(expr_path).map_err(|e| format!("{}: {e}", expr_path.display()))?;
@@ -216,7 +257,7 @@ async fn run(cli: Cli, matches: &clap::ArgMatches) -> Result<String, String> {
         }
         _ => build_credential(&cli, matches)?,
     };
-    let client = AkeylessClient::new(&cli.url);
+    let client = AkeylessClient::new(&url);
     let session = client
         .authenticate_with(&credential)
         .await
@@ -273,6 +314,7 @@ async fn run(cli: Cli, matches: &clap::ArgMatches) -> Result<String, String> {
                 parquet.map_or_else(|| "not written (duckdb unavailable)".to_string(), |p| p.display().to_string())
             ))
         }
+        Cmd::Verify { .. } => Err("verify runs without an akeyless session".into()),
         Cmd::CreateApiKey { name, grant } => {
             // The grant is required by the type below; recording it here is what
             // turns "the operator said go ahead" into an auditable fact.

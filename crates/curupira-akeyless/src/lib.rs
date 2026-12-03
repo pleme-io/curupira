@@ -17,6 +17,7 @@ pub mod client;
 pub mod error;
 pub mod page;
 pub mod qualify;
+pub mod verify;
 
 pub use client::{op_effect, AkeylessClient, CallOutcome, Credential, NewIdentity, Session};
 pub use error::{AkeylessError, Result};

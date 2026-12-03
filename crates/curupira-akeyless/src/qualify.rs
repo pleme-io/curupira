@@ -108,7 +108,7 @@ pub struct Step {
     pub unauthenticated: bool,
 }
 
-fn yes() -> bool {
+pub(crate) fn yes() -> bool {
     true
 }
 
@@ -326,7 +326,7 @@ fn body_text(body: &Value) -> String {
     }
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
@@ -765,28 +765,36 @@ pub fn load_suite(path: &Path) -> Result<Suite, String> {
 }
 
 pub fn write_receipts(dir: &Path, run_id: &str, receipts: &[Receipt]) -> Result<(PathBuf, Option<PathBuf>), String> {
+    write_rows(
+        dir,
+        &format!("receipts-{run_id}"),
+        receipts,
+        "run_id:'VARCHAR',feature:'VARCHAR',area:'VARCHAR',phase:'VARCHAR',outcome:'VARCHAR',observed:'VARCHAR',blocker:'VARCHAR',identity:'VARCHAR',step:'INTEGER',op:'VARCHAR',status:'INTEGER',latency_ms:'BIGINT',steps_run:'INTEGER',error:'VARCHAR',started_at_ms:'BIGINT'",
+    )
+}
+
+pub fn write_rows<T: Serialize>(dir: &Path, stem: &str, rows: &[T], columns: &str) -> Result<(PathBuf, Option<PathBuf>), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let jsonl = dir.join(format!("receipts-{run_id}.jsonl"));
+    let jsonl = dir.join(format!("{stem}.jsonl"));
     let mut f = std::fs::File::create(&jsonl).map_err(|e| format!("{}: {e}", jsonl.display()))?;
-    for r in receipts {
+    for r in rows {
         let line = serde_json::to_string(r).map_err(|e| e.to_string())?;
         writeln!(f, "{line}").map_err(|e| e.to_string())?;
     }
     drop(f);
-    let parquet = dir.join(format!("receipts-{run_id}.parquet"));
+    let parquet = dir.join(format!("{stem}.parquet"));
     let sql = format!(
-        "copy (select * from read_json('{}', format='newline_delimited', columns={{run_id:'VARCHAR',feature:'VARCHAR',area:'VARCHAR',phase:'VARCHAR',outcome:'VARCHAR',observed:'VARCHAR',blocker:'VARCHAR',identity:'VARCHAR',step:'INTEGER',op:'VARCHAR',status:'INTEGER',latency_ms:'BIGINT',steps_run:'INTEGER',error:'VARCHAR',started_at_ms:'BIGINT'}})) to '{}' (format parquet, compression zstd)",
+        "copy (select * from read_json('{}', format='newline_delimited', columns={{{columns}}})) to '{}' (format parquet, compression zstd)",
         jsonl.display(),
         parquet.display()
     );
-    let status = std::process::Command::new("duckdb").arg("-c").arg(sql).status();
+    let status = std::process::Command::new("duckdb").arg("-c").arg(sql).stdout(std::process::Stdio::null()).status();
     match status {
         Ok(s) if s.success() => Ok((jsonl, Some(parquet))),
         _ => Ok((jsonl, None)),
     }
 }
 
-#[must_use]
 pub fn tally(receipts: &[Receipt]) -> BTreeMap<String, usize> {
     let mut t = BTreeMap::new();
     for r in receipts.iter().filter(|r| r.phase == "exercise") {

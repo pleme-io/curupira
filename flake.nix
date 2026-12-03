@@ -104,7 +104,7 @@
       };
 
       checks = {
-        inherit mcpServer curupiraSites curupiraAx;
+        inherit mcpServer curupiraSites curupiraAx curupiraAkeyless;
       };
 
       devShells.default = pkgs.mkShell {
