@@ -40,8 +40,8 @@ fn signin_profile() -> ConsoleProfile {
         expect_controls: vec!["Sign in".into(), "Access Key".into()],
         expect_routes: vec!["/registration".into()],
         expect_reads: vec![
-            ReadExpect { read: "heading".into(), outcome: Outcome::Found },
-            ReadExpect { read: "blank".into(), outcome: Outcome::Empty },
+            ReadExpect { read: "heading".into(), outcome: Outcome::Found, params: Default::default() },
+            ReadExpect { read: "blank".into(), outcome: Outcome::Empty, params: Default::default() },
         ],
         must_settle: true,
     };

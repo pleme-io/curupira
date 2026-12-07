@@ -63,6 +63,7 @@ pub fn read<T: AxTree>(tree: &T, spec: &AxRead, limit: usize, walk: Walk) -> Rea
         ),
         ReadKind::Attribute(name) => (n > 0, first.map_or(Value::Null, |f| tree.attr(f, name).json())),
         ReadKind::Table => (n > 0, first.map_or(Value::Null, |f| table(tree, f))),
+        ReadKind::Json(_) => return ReadReport::new(Outcome::Blind, Value::Null, n, res.truncated),
     };
     shape(present, value, limit, n, res.truncated)
 }

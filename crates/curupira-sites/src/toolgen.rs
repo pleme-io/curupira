@@ -81,8 +81,21 @@ pub struct ToolSpec {
     pub input: Option<CompiledInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upload: Option<crate::profile::FileInput>,
+    /// For a fetch `Read`: `js` is a function the server calls with an object
+    /// of these params, taken from the caller's `params`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetch: Option<CompiledFetch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<crate::window::TimeWindow>,
+}
+
+/// A fetch read's call contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompiledFetch {
+    /// The fetch path, kept for the reader of a bundle.
+    pub path: String,
+    /// The `{param}` names the call needs, in order.
+    pub params: Vec<String>,
 }
 
 /// A typing action's submit step, compiled.
@@ -480,19 +493,43 @@ pub fn generate(profile: &ConsoleProfile) -> Result<Vec<ToolSpec>> {
     for page in &profile.pages {
         out.push(goto_tool(profile, page)?);
         for r in &page.reads {
+            let (description, json_schema, js, fetch) = match r.fetch() {
+                Some((path, ptr)) => {
+                    let params = path.params();
+                    (
+                        format!(
+                            "Read '{}' on the '{}' page: GET {} on the page's origin with its session, JSON at '{}'",
+                            r.name,
+                            page.name,
+                            path.as_str(),
+                            ptr.as_str()
+                        ),
+                        fetch_schema(&params),
+                        emit::emit_fetch(path, ptr, emit::DEFAULT_READ_LIMIT)?,
+                        Some(CompiledFetch { path: path.as_str().to_string(), params }),
+                    )
+                }
+                None => (
+                    format!("Read '{}' on the '{}' page", r.name, page.name),
+                    no_args_schema(),
+                    emit::emit_read_checked(r)?,
+                    None,
+                ),
+            };
             out.push(ToolSpec {
                 name: tool_name(&profile.id, &page.name, "read", &r.name),
-                description: format!("Read '{}' on the '{}' page", r.name, page.name),
+                description,
                 kind: ToolKind::Read,
                 page: page.name.clone(),
-                json_schema: no_args_schema(),
-                program: Program::Js { js: emit::emit_read_checked(r)? },
+                json_schema,
+                program: Program::Js { js },
                 url_template: None,
                 tab: None,
                 effect: None,
                 describes: None,
                 input: None,
                 upload: None,
+                fetch,
                 window: None,
             });
         }
@@ -541,6 +578,7 @@ pub fn generate(profile: &ConsoleProfile) -> Result<Vec<ToolSpec>> {
                 describes: Some(a.describes.clone()),
                 input: a.input.as_ref().map(|i| compile_input(i)).transpose()?,
                 upload: a.file.clone(),
+                fetch: None,
                 window: None,
             });
         }
@@ -572,6 +610,7 @@ fn goto_tool(profile: &ConsoleProfile, page: &Page) -> Result<ToolSpec> {
         describes: None,
         input: None,
         upload: None,
+        fetch: None,
         window: page.window.clone(),
     })
 }
@@ -600,6 +639,7 @@ pub fn generate_app(profile: &AppProfile) -> Vec<ToolSpec> {
                 describes: None,
                 input: None,
                 upload: None,
+                fetch: None,
                 window: None,
             });
         }
@@ -648,6 +688,7 @@ fn app_act_tool(profile: &AppProfile, view: &View, a: &crate::app::AxAction) -> 
         describes: Some(a.describes.clone()),
         input: None,
         upload: None,
+        fetch: None,
         window: None,
     }
 }
@@ -669,6 +710,7 @@ fn app_goto_tool(profile: &AppProfile, view: &View) -> ToolSpec {
         describes: None,
         input: None,
         upload: None,
+        fetch: None,
         window: None,
     }
 }
@@ -688,6 +730,7 @@ pub fn generate_desktop(profile: &DesktopProfile) -> Vec<ToolSpec> {
         describes: None,
         input: None,
         upload: None,
+        fetch: None,
         window: None,
     };
     let mut out = Vec::new();
@@ -818,6 +861,22 @@ fn with_value(schema: &mut serde_json::Value, description: &str) {
     schema["required"] = serde_json::Value::Array(required);
 }
 
+fn fetch_schema(params: &[String]) -> serde_json::Value {
+    if params.is_empty() {
+        return no_args_schema();
+    }
+    let mut inner = params_schema(params);
+    for p in params {
+        inner["properties"][p]["description"] = serde_json::json!(format!("value for '{{{p}}}' in the fetch path, percent-encoded"));
+    }
+    serde_json::json!({
+        "type": "object",
+        "properties": { "params": inner },
+        "required": ["params"],
+        "additionalProperties": false,
+    })
+}
+
 fn no_args_schema() -> serde_json::Value {
     serde_json::json!({ "type": "object", "properties": {}, "additionalProperties": false })
 }
@@ -901,6 +960,32 @@ pages:
         assert!(send.program.js().unwrap().contains("focus()"));
         let draft = t.iter().find(|x| x.name == "chat_channel_act_draft").unwrap();
         assert_eq!(draft.input, Some(CompiledInput::None));
+    }
+
+    #[test]
+    fn a_fetch_read_compiles_to_a_callable_with_its_params_required() {
+        let p = ConsoleProfile::from_yaml(
+            r#"{"id":"metrics","base_url":"https://metrics.example.com","match":["metrics.example.com"],
+               "pages":[{"name":"home","route":"/",
+                 "reads":[
+                   {"name":"rules","locator":{"fetch":"/api/v1/rules"},"kind":{"json":"/data/groups"}},
+                   {"name":"query","locator":{"fetch":"/api/ds/{uid}/query?query={promql}"},"kind":{"json":"/data/result"}}]}]}"#,
+        )
+        .unwrap();
+        let t = generate(&p).unwrap();
+        let rules = t.iter().find(|x| x.name == "metrics_home_read_rules").unwrap();
+        assert_eq!(rules.fetch, Some(CompiledFetch { path: "/api/v1/rules".into(), params: vec![] }));
+        assert_eq!(rules.json_schema, no_args_schema());
+        assert!(rules.program.js().unwrap().starts_with("(async (P) =>"));
+        let query = t.iter().find(|x| x.name == "metrics_home_read_query").unwrap();
+        assert_eq!(query.fetch.as_ref().unwrap().params, vec!["uid", "promql"]);
+        assert_eq!(query.json_schema["required"], serde_json::json!(["params"]));
+        assert_eq!(query.json_schema["properties"]["params"]["required"], serde_json::json!(["uid", "promql"]));
+        assert!(query.description.contains("GET /api/ds/{uid}/query"), "{}", query.description);
+        let json = serde_json::to_value(query).unwrap();
+        assert_eq!(json["fetch"]["params"], serde_json::json!(["uid", "promql"]));
+        let dom = generate(&profile("acme")).unwrap();
+        assert!(dom.iter().all(|x| x.fetch.is_none()), "a DOM read carries no fetch contract");
     }
 
     #[test]

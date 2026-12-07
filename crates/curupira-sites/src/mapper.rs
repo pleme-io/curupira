@@ -412,6 +412,7 @@ pub fn draft_profile(id: &str, base_url: &str, surveys: &[PageSurvey]) -> Result
         terminal: None,
             tests: Vec::new(),
         launch: None,
+        refused: Vec::new(),
     })
 }
 
@@ -557,6 +558,7 @@ pub fn read_only(profile: &ConsoleProfile, id: &str, match_urls: Vec<String>) ->
             .map(|p| Page { actions: Vec::new(), ..p.clone() })
             .collect(),
             tests: profile.tests.clone(),
+        refused: profile.refused.clone(),
     }
 }
 

@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::emit::emit_read_checked;
+use crate::emit::{emit_fetch_call, emit_read_checked};
 use crate::mapper::emit_survey_when_settled;
 use crate::error::{Result, SitesError};
 use crate::app::{AppProfile, AxRead, AxReady};
@@ -184,14 +184,40 @@ fn compile_one(profile: &ConsoleProfile, t: &crate::profile::PageTest) -> Result
         .ok_or_else(|| SitesError::Config(format!("test '{}' names page '{}', which the profile has no page for", t.name, t.page)))?;
     let mut read_checks = Vec::with_capacity(t.expect_reads.len());
     for er in &t.expect_reads {
-        let read = page
-            .reads
-            .iter()
-            .find(|r| r.name == er.read)
-            .ok_or_else(|| SitesError::Config(format!("test '{}' expects read '{}' on page '{}', which has no such read", t.name, er.read, t.page)))?;
+        let read = page.reads.iter().find(|r| r.name == er.read).ok_or_else(|| {
+            let key = format!("read '{}.{}':", t.page, er.read);
+            let why = profile
+                .refused
+                .iter()
+                .find(|r| r.starts_with(&key))
+                .map_or_else(|| "which has no such read".to_string(), |r| format!("which was refused at load ({r})"));
+            SitesError::Config(format!("test '{}' expects read '{}' on page '{}', {why}", t.name, er.read, t.page))
+        })?;
+        let js = match read.fetch() {
+            Some((path, ptr)) => {
+                let missing: Vec<String> = path.params().into_iter().filter(|p| !er.params.contains_key(p)).collect();
+                if !missing.is_empty() {
+                    return Err(SitesError::Config(format!(
+                        "test '{}' expects fetch read '{}' but gives no params for {}",
+                        t.name,
+                        er.read,
+                        missing.join(", ")
+                    )));
+                }
+                let given = er.params.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+                emit_fetch_call(path, ptr, DEFAULT_READ_LIMIT, &given)?
+            }
+            None if !er.params.is_empty() => {
+                return Err(SitesError::Config(format!(
+                    "test '{}' gives params to read '{}', which is not a fetch read",
+                    t.name, er.read
+                )));
+            }
+            None => emit_read_checked(read)?,
+        };
         read_checks.push(CompiledReadCheck {
             read: er.read.clone(),
-            js: emit_read_checked(read)?,
+            js,
             expect_status: er.outcome.as_status().to_string(),
         });
     }
@@ -352,6 +378,39 @@ mod tests {
         assert!(ok.passed, "{:?}", ok.failures);
         let not_ready = judge_case(&t, &json!({"controls":[{"text":"clear"}], "settled": false}), &[]);
         assert_eq!(not_ready.failures, vec!["page did not settle".to_string()]);
+    }
+
+    fn fetch_suite(expect: &str) -> Result<Vec<CompiledTest>> {
+        let p = ConsoleProfile::from_yaml(&format!(
+            "id: m\nbase_url: https://m.example.com\npages:\n  - name: home\n    route: /\n    reads:\n      - name: query\n        locator: !fetch \"/api/q?query={{promql}}\"\n        kind: !json \"/data\"\n      - name: away\n        locator: !fetch \"https://elsewhere.example.com/\"\n        kind: !json \"\"\ntests:\n  - name: up\n    page: home\n    expect_reads:\n{expect}"
+        ))?;
+        compile(&p)
+    }
+
+    #[test]
+    fn a_fetch_check_bakes_its_params_into_the_call() {
+        let c = fetch_suite("      - { read: query, outcome: found, params: { promql: up } }\n").unwrap();
+        let js = &c[0].read_checks[0].js;
+        assert!(js.ends_with(r#")({"promql":"up"})"#), "{js}");
+        assert_eq!(c[0].read_checks[0].expect_status, "found");
+    }
+
+    #[test]
+    fn a_fetch_check_can_expect_blind() {
+        let c = fetch_suite("      - { read: query, outcome: blind, params: { promql: up } }\n").unwrap();
+        assert_eq!(c[0].read_checks[0].expect_status, "blind");
+        let pass = judge_read(&c[0].read_checks[0], &json!({"status":"blind","http":401,"error":"http 401: "}));
+        assert!(pass.is_none());
+        let empty = judge_read(&c[0].read_checks[0], &json!({"status":"empty","value":[]}));
+        assert_eq!(empty.as_deref(), Some("read 'query': expected blind, got empty"));
+    }
+
+    #[test]
+    fn a_fetch_check_missing_a_param_or_naming_a_refused_read_is_a_spec_error() {
+        let err = fetch_suite("      - { read: query, outcome: found }\n").unwrap_err().to_string();
+        assert!(err.contains("promql"), "{err}");
+        let err = fetch_suite("      - { read: away, outcome: found }\n").unwrap_err().to_string();
+        assert!(err.contains("refused at load") && err.contains("home.away"), "{err}");
     }
 
     #[test]

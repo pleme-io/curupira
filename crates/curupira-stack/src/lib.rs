@@ -174,7 +174,10 @@ pub fn compile(stack: &Stack, layers: &[PathBuf]) -> Bundle {
                 path.display(),
                 p.id()
             )),
-            Ok(p) => profiles.push(p),
+            Ok(p) => {
+                refused.extend(p.refused().iter().map(|r| format!("site '{id}': {r}")));
+                profiles.push(p);
+            }
             Err(e) => refused.push(format!("site '{id}': {}: {e}", path.display())),
         }
     }
@@ -435,6 +438,25 @@ mod tests {
         assert_eq!(refused.len(), 1, "{refused:?}");
         assert!(refused[0].contains("tab 'broken'"));
         assert_eq!(b.workspaces[0].tabs.len(), 2);
+    }
+
+    #[test]
+    fn a_fetch_read_that_leaves_the_origin_is_refused_alone() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("api.yaml"),
+            "id: api\nbase_url: https://api.example.com\nmatch: [api.example.com]\npages:\n  - name: home\n    route: /\n    reads:\n      - name: rules\n        locator: !fetch \"/api/v1/rules\"\n        kind: !json \"/data\"\n      - name: away\n        locator: !fetch \"https://elsewhere.example.com/api\"\n        kind: !json \"\"\n",
+        )
+        .unwrap();
+        let layer = root.path().join("curupira-sites.yaml");
+        fs::write(&layer, "sites:\n  api: { file: api.yaml }\n").unwrap();
+        let paths = vec![layer];
+        let b = compile(&load(&paths).unwrap(), &paths);
+        let names: Vec<&str> = b.sites[0].tools.iter().map(|t| t.name.as_str()).collect();
+        assert!(names.contains(&"api_home_read_rules"), "{names:?}");
+        assert!(!names.iter().any(|n| n.contains("away")), "{names:?}");
+        let refused = &b.stack.as_ref().unwrap().refused;
+        assert!(refused.iter().any(|r| r.contains("site 'api'") && r.contains("home.away")), "{refused:?}");
     }
 
     #[test]

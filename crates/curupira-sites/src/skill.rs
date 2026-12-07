@@ -66,7 +66,19 @@ pub fn render(profile: &ConsoleProfile) -> Result<String> {
         } else {
             s.push_str("| read | returns |\n|---|---|\n");
             for r in &p.reads {
-                s.push_str(&format!("| `{}` | {:?} |\n", r.name, r.kind));
+                match r.fetch() {
+                    Some((path, ptr)) => {
+                        let params = path.params();
+                        s.push_str(&format!(
+                            "| `{}` | JSON at `{}` from GET `{}`{} |\n",
+                            r.name,
+                            if ptr.as_str().is_empty() { "/" } else { ptr.as_str() },
+                            path.as_str(),
+                            if params.is_empty() { String::new() } else { format!(", params {}", params.join(", ")) }
+                        ));
+                    }
+                    None => s.push_str(&format!("| `{}` | {:?} |\n", r.name, r.kind)),
+                }
             }
             s.push('\n');
         }
@@ -96,6 +108,15 @@ pub fn render(profile: &ConsoleProfile) -> Result<String> {
          so with `truncated`, `totalLen` and `returnedLen`; a silently shortened log is \
          indistinguishable from a short one.\n\n",
     );
+    if profile.pages.iter().flat_map(|p| &p.reads).any(|r| r.fetch().is_some()) {
+        s.push_str(
+            "A fetch read (JSON from GET) takes its placeholders as `params`, answers `absent` when \
+             the document holds nothing at its pointer, and `blind` with `http` and `error` when \
+             there is no document: a non-2xx status, a body that is not JSON, a network error or a \
+             timeout. `blind` is never `empty`; an expired session usually reads `blind` with \
+             `http` 401.\n\n",
+        );
+    }
 
     s.push_str("## Acting — borrowed ground\n\n");
     if mutating.is_empty() {
@@ -221,6 +242,27 @@ pages:
         ))
         .unwrap();
         assert!(s.contains("read-only by construction"), "{s}");
+    }
+
+    #[test]
+    fn a_fetch_read_is_described_by_its_request_and_its_blind_answer() {
+        let s = render(&profile(
+            r##"
+id: m
+base_url: https://m.example.com
+match: [m.example.com]
+pages:
+  - name: home
+    route: /
+    reads:
+      - name: query
+        locator: !fetch "/api/q?query={promql}"
+        kind: !json "/data"
+"##,
+        ))
+        .unwrap();
+        assert!(s.contains("| `query` | JSON at `/data` from GET `/api/q?query={promql}`, params promql |"), "{s}");
+        assert!(s.contains("`blind` is never `empty`"), "{s}");
     }
 
     #[test]

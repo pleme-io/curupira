@@ -133,6 +133,107 @@ pub enum Locator {
     /// one has no undo. Use it when the stable part of a label is genuinely in
     /// the middle.
     ButtonTextContains(String),
+    /// A same-origin JSON API the page's own session can read: a GET of this
+    /// path, sent with the page's cookies. Only a read may use it, and only with
+    /// [`ReadKind::Json`]; it names no element, so no action can click it.
+    Fetch(FetchPath),
+}
+
+/// A relative path on the page's own origin, the only thing a fetch read may
+/// request.
+///
+/// Read-only by construction: the type carries a path and nothing else, so
+/// there is no method, header or body to set, and the emitted request is always
+/// a GET. A value that could leave the origin is refused when the profile
+/// loads: anything not starting with one `/` (an absolute URL, `//host`, a
+/// relative path), a backslash (browsers read `/\host` as `//host`), whitespace
+/// or a control character, and a `{param}` whose name is not `[A-Za-z0-9_]+`.
+/// Each `{param}` is filled at call time with the caller's value,
+/// percent-encoded, so a value cannot add a path segment or a second host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct FetchPath(String);
+
+impl FetchPath {
+    /// Accept `raw` only when it stays on the page's origin.
+    pub fn parse(raw: &str) -> std::result::Result<Self, String> {
+        if !raw.starts_with('/') || raw.starts_with("//") {
+            return Err(format!(
+                "fetch path '{raw}' must be a relative path starting with one '/' — an absolute \
+                 URL, '//host' or a bare path could reach another origin"
+            ));
+        }
+        if let Some(c) = raw.chars().find(|c| *c == '\\' || c.is_whitespace() || c.is_control()) {
+            return Err(format!(
+                "fetch path '{raw}' carries {c:?} — a backslash reads as '/' in a browser and \
+                 whitespace or a control character is never part of a path"
+            ));
+        }
+        let mut rest = raw;
+        while let Some(i) = rest.find('{') {
+            let tail = &rest[i + 1..];
+            let Some(j) = tail.find('}') else {
+                return Err(format!("fetch path '{raw}' opens a '{{' it never closes"));
+            };
+            let name = &tail[..j];
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err(format!("fetch path '{raw}' has placeholder '{{{name}}}'; a name is [A-Za-z0-9_]+"));
+            }
+            rest = &tail[j + 1..];
+        }
+        if rest.contains('}') {
+            return Err(format!("fetch path '{raw}' closes a '}}' it never opened"));
+        }
+        Ok(Self(raw.to_string()))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The `{param}` names, in order, each once.
+    #[must_use]
+    pub fn params(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut rest = self.0.as_str();
+        while let Some(i) = rest.find('{') {
+            rest = &rest[i + 1..];
+            let Some(j) = rest.find('}') else { break };
+            let name = &rest[..j];
+            if !out.iter().any(|e| e == name) {
+                out.push(name.to_string());
+            }
+            rest = &rest[j + 1..];
+        }
+        out
+    }
+}
+
+/// An RFC 6901 JSON pointer into a fetched document. `""` is the whole
+/// document; anything else starts with `/`, and `~` is only ever `~0` or `~1`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct JsonPointer(String);
+
+impl JsonPointer {
+    pub fn parse(raw: &str) -> std::result::Result<Self, String> {
+        if !raw.is_empty() && !raw.starts_with('/') {
+            return Err(format!("json pointer '{raw}' must be empty (the whole document) or start with '/'"));
+        }
+        let mut chars = raw.chars();
+        while let Some(c) = chars.next() {
+            if c == '~' && !matches!(chars.next(), Some('0' | '1')) {
+                return Err(format!("json pointer '{raw}' has a '~' that is not '~0' or '~1'"));
+            }
+        }
+        Ok(Self(raw.to_string()))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// What a named read extracts from the page.
@@ -149,6 +250,8 @@ pub enum ReadKind {
     Count,
     /// One attribute of the first match.
     Attribute(String),
+    /// The JSON a [`Locator::Fetch`] returns, at this pointer.
+    Json(JsonPointer),
 }
 
 /// Evidence that a page finished loading.
@@ -178,6 +281,34 @@ pub struct Read {
     pub kind: ReadKind,
 }
 
+impl Read {
+    /// The fetch this read makes, if it is a fetch read.
+    #[must_use]
+    pub fn fetch(&self) -> Option<(&FetchPath, &JsonPointer)> {
+        match (&self.locator, &self.kind) {
+            (Locator::Fetch(path), ReadKind::Json(ptr)) => Some((path, ptr)),
+            _ => None,
+        }
+    }
+
+    /// Why this read cannot run, if it cannot: a fetch path or pointer that
+    /// does not parse, or a fetch locator and a DOM kind (or the reverse).
+    pub fn refusal(&self) -> Option<String> {
+        match (&self.locator, &self.kind) {
+            (Locator::Fetch(path), ReadKind::Json(ptr)) => {
+                FetchPath::parse(path.as_str()).and(JsonPointer::parse(ptr.as_str())).err()
+            }
+            (Locator::Fetch(_), _) => {
+                Some("a fetch locator reads JSON, so its kind is '!json <pointer>'".to_string())
+            }
+            (_, ReadKind::Json(_)) => {
+                Some("kind '!json' reads a fetched document, so its locator is '!fetch <path>'".to_string())
+            }
+            _ => None,
+        }
+    }
+}
+
 /// A named control on a page, classified by what driving it does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -202,6 +333,17 @@ pub struct Action {
 
 impl Action {
     fn validate_shape(&self, page: &str) -> Result<()> {
+        let submit = self.input.as_ref().and_then(|i| match &i.submit {
+            Some(Submit::Click(l)) => Some(l),
+            _ => None,
+        });
+        if matches!(self.locator, Locator::Fetch(_)) || matches!(submit, Some(Locator::Fetch(_))) {
+            return Err(SitesError::Config(format!(
+                "action '{page}.{}' uses a '!fetch' locator — a fetch names an API path, not an \
+                 element, and only a read may use it",
+                self.name
+            )));
+        }
         if self.file.is_none() {
             return Ok(());
         }
@@ -364,6 +506,10 @@ pub struct ReadExpect {
     pub read: String,
     /// The verdict the read must return.
     pub outcome: Outcome,
+    /// A fetch read's `{param}` values for this case. Only a fetch read takes
+    /// them, and it must be given every one its path names.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
 }
 
 /// The three verdicts a checked read can return (kotae): present with a value,
@@ -376,8 +522,13 @@ pub enum Outcome {
     Found,
     /// Present but empty — a finding, not an error.
     Empty,
-    /// The element is not on the page.
+    /// The element is not on the page, or a fetched document has nothing at
+    /// the read's pointer.
     Absent,
+    /// A fetch read got no document to judge: a non-2xx status, a body that is
+    /// not JSON, a redirect off the origin, a network error or a timeout. Never
+    /// read as empty.
+    Blind,
 }
 
 impl Outcome {
@@ -388,6 +539,7 @@ impl Outcome {
             Outcome::Found => "found",
             Outcome::Empty => "empty",
             Outcome::Absent => "absent",
+            Outcome::Blind => "blind",
         }
     }
 }
@@ -445,6 +597,12 @@ pub struct ConsoleProfile {
     /// Set when the site is an Electron desktop app rather than a web tab.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<AppLaunch>,
+
+    /// Reads refused at load, as `page.read: reason`. A refused read is taken
+    /// out of its page, so no tool or test is ever compiled from it, and its
+    /// siblings load. `check` fails on any; the stack reports each.
+    #[serde(skip)]
+    pub refused: Vec<String>,
 }
 
 impl Default for ConsoleProfile {
@@ -457,6 +615,7 @@ impl Default for ConsoleProfile {
             terminal: None,
             tests: Vec::new(),
             launch: None,
+            refused: Vec::new(),
         }
     }
 }
@@ -464,14 +623,29 @@ impl Default for ConsoleProfile {
 impl ConsoleProfile {
     /// Parse a profile from YAML.
     pub fn from_yaml(text: &str) -> Result<Self> {
-        let p: Self = match json_document(text) {
+        let mut p: Self = match json_document(text) {
             Some(doc) => serde_json::from_value(doc)
                 .map_err(|e| SitesError::Config(format!("console profile: {e}")))?,
             None => serde_yaml::from_str(text)
                 .map_err(|e| SitesError::Config(format!("console profile: {e}")))?,
         };
         p.validate()?;
+        p.refuse_unrunnable_reads();
         Ok(p)
+    }
+
+    fn refuse_unrunnable_reads(&mut self) {
+        for page in &mut self.pages {
+            let name = page.name.clone();
+            let refused = &mut self.refused;
+            page.reads.retain(|r| match r.refusal() {
+                None => true,
+                Some(why) => {
+                    refused.push(format!("read '{name}.{}': {why}", r.name));
+                    false
+                }
+            });
+        }
     }
 
     /// Look up a page by name.
@@ -526,7 +700,8 @@ impl ConsoleProfile {
     pub fn lints(&self) -> Vec<String> {
         let mut out = Vec::new();
         for p in &self.pages {
-            if p.reads.is_empty() {
+            let dom_reads = p.reads.iter().filter(|r| r.fetch().is_none()).count();
+            if dom_reads == 0 {
                 continue;
             }
             let has_dom_signal = p
@@ -539,7 +714,7 @@ impl ConsoleProfile {
                      url-contains signal is true before any content renders, so reads will run \
                      against the previous page. Add a selector-present or text-present signal.",
                     p.name,
-                    p.reads.len(),
+                    dom_reads,
                     if p.ready.is_empty() { " at all" } else { " (only url-contains)" }
                 ));
             }
@@ -696,6 +871,15 @@ impl Profile {
         match self {
             Profile::Browser(p) => p.lints(),
             Profile::MacosApp(_) | Profile::Desktop(_) => Vec::new(),
+        }
+    }
+
+    /// Entries refused at load while their siblings loaded.
+    #[must_use]
+    pub fn refused(&self) -> &[String] {
+        match self {
+            Profile::Browser(p) => &p.refused,
+            Profile::MacosApp(_) | Profile::Desktop(_) => &[],
         }
     }
 
@@ -1163,6 +1347,75 @@ pages:
         .unwrap_err()
         .to_string();
         assert!(err.contains("root"), "{err}");
+    }
+
+    fn fetch_profile(reads: &str) -> ConsoleProfile {
+        ConsoleProfile::from_yaml(&format!(
+            "id: g\nbase_url: https://g.example.com\npages:\n  - name: alerts\n    route: /alerting\n    reads:\n{reads}"
+        ))
+        .expect("a bad fetch read is refused alone, never the whole profile")
+    }
+
+    #[test]
+    fn a_fetch_read_parses_with_its_pointer_and_params() {
+        let p = fetch_profile(
+            "      - name: query\n        locator: !fetch \"/api/datasources/proxy/uid/{uid}/api/v1/query?query={promql}\"\n        kind: !json \"/data/result\"\n",
+        );
+        assert!(p.refused.is_empty(), "{:?}", p.refused);
+        let r = p.page("alerts").unwrap().read("query").unwrap();
+        let (path, ptr) = r.fetch().expect("a fetch read");
+        assert_eq!(path.params(), vec!["uid", "promql"]);
+        assert_eq!(ptr.as_str(), "/data/result");
+        let back = ConsoleProfile::from_yaml(&serde_yaml::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back, p);
+    }
+
+    #[test]
+    fn a_fetch_that_could_leave_the_origin_is_refused_and_its_siblings_load() {
+        for bad in [
+            "https://other.example.com/api",
+            "//other.example.com/api",
+            "api/v1/rules",
+            "/\\other.example.com/api",
+            "/api/v1/rules x",
+            "/api/{not-a-name}",
+            "/api/{open",
+            "/api/close}",
+        ] {
+            let p = fetch_profile(&format!(
+                "      - name: bad\n        locator: !fetch {}\n        kind: !json \"\"\n      - name: title\n        locator: !selector \"h1\"\n        kind: !text\n",
+                serde_json::to_string(bad).unwrap()
+            ));
+            let page = p.page("alerts").unwrap();
+            assert!(page.read("bad").is_none(), "{bad} must not survive load");
+            assert!(page.read("title").is_some(), "{bad} took its sibling down");
+            assert_eq!(p.refused.len(), 1, "{bad}: {:?}", p.refused);
+            assert!(p.refused[0].starts_with("read 'alerts.bad':"), "{}", p.refused[0]);
+        }
+    }
+
+    #[test]
+    fn a_fetch_and_a_dom_kind_or_a_bad_pointer_is_refused() {
+        let p = fetch_profile(
+            "      - name: a\n        locator: !fetch \"/api\"\n        kind: !text\n      - name: b\n        locator: !selector \"h1\"\n        kind: !json \"\"\n      - name: c\n        locator: !fetch \"/api\"\n        kind: !json \"data\"\n      - name: d\n        locator: !fetch \"/api\"\n        kind: !json \"/a~2b\"\n      - name: ok\n        locator: !fetch \"/api\"\n        kind: !json \"/a~1b/~0c/0\"\n",
+        );
+        let names: Vec<&str> = p.page("alerts").unwrap().reads.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["ok"]);
+        assert_eq!(p.refused.len(), 4, "{:?}", p.refused);
+    }
+
+    #[test]
+    fn an_action_cannot_click_a_fetch() {
+        let err = upload_profile("      - name: go\n        locator: !fetch \"/api\"\n        effect: observe\n")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("ticket.go") && err.contains("!fetch"), "{err}");
+    }
+
+    #[test]
+    fn a_page_of_fetch_reads_needs_no_dom_ready_signal() {
+        let p = fetch_profile("      - name: rules\n        locator: !fetch \"/api/v1/rules\"\n        kind: !json \"\"\n");
+        assert!(p.lints().is_empty(), "{:?}", p.lints());
     }
 
     #[test]

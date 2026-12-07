@@ -98,5 +98,26 @@
       "passed": false,
       "failures": ["read 'a': expected empty, got <no status>"]
     }
+  },
+  {
+    "test": {
+      "name": "a blind fetch is never an empty one",
+      "route": "/",
+      "survey_js": "S",
+      "read_checks": [
+        { "read": "rules", "js": "F", "expect_status": "empty" },
+        { "read": "query", "js": "Q", "expect_status": "blind" }
+      ]
+    },
+    "survey": {},
+    "reads": [
+      { "status": "blind", "http": 401, "error": "http 401: unauthorized", "value": null },
+      { "status": "blind", "http": null, "error": "network: TypeError: Failed to fetch", "value": null }
+    ],
+    "expect": {
+      "name": "a blind fetch is never an empty one",
+      "passed": false,
+      "failures": ["read 'rules': expected empty, got blind"]
+    }
   }
 ]

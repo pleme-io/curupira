@@ -300,6 +300,13 @@ impl AppProfile {
             }
             for r in &v.reads {
                 r.locator.validate(&format!("view '{}' read '{}'", v.name, r.name))?;
+                if matches!(r.kind, ReadKind::Json(_)) {
+                    return Err(SitesError::Config(format!(
+                        "view '{}' read '{}': '!json' reads a fetched document, which only a \
+                         browser profile has",
+                        v.name, r.name
+                    )));
+                }
                 if let ReadKind::Attribute(a) = &r.kind
                     && !a.starts_with("AX")
                 {

@@ -236,14 +236,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             // place to stop it is the check a human or CI runs deliberately,
             // not the compile step someone runs to get unblocked.
             let mut linted = 0usize;
+            let mut refused = 0usize;
             for pr in &profiles {
+                for r in pr.refused() {
+                    eprintln!("refused [{}]: {r}", pr.id());
+                    refused += 1;
+                }
                 for l in pr.lints() {
                     eprintln!("lint [{}]: {l}", pr.id());
                     linted += 1;
                 }
             }
-            if linted > 0 {
-                return Err(format!("{linted} lint(s) — see above").into());
+            if refused > 0 || linted > 0 {
+                return Err(format!("{refused} refused read(s), {linted} lint(s) — see above").into());
             }
             println!("ok: {} site(s), {} tool(s)", b.sites.len(), tools);
             Ok(())
@@ -332,6 +337,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Cmd::Build { dirs, out, pretty } => {
             let profiles = load_all(&dirs)?;
             for pr in &profiles {
+                for r in pr.refused() {
+                    eprintln!("refused [{}]: {r}; its siblings compile", pr.id());
+                }
                 for l in pr.lints() {
                     eprintln!("warning [{}]: {l}", pr.id());
                 }

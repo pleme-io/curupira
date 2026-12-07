@@ -32,8 +32,12 @@ use serde_json::to_string as js;
 /// the RIGHT answer — hidden text is not something the operator can see either.
 const TEXT_OF: &str = "(e => e ? ((e.innerText !== undefined && e.innerText !== null) ? e.innerText : (e.textContent||'')).trim() : null)";
 
-use crate::error::Result;
-use crate::profile::{Locator, Read, ReadKind, ReadySignal};
+use crate::error::{Result, SitesError};
+use crate::profile::{FetchPath, JsonPointer, Locator, Read, ReadKind, ReadySignal};
+
+fn not_an_element(loc: &Locator) -> SitesError {
+    SitesError::Config(format!("{loc:?} names an API path, not an element; only a fetch read uses it"))
+}
 
 /// JS expression resolving to the element a [`Locator`] names, or `null`.
 ///
@@ -42,6 +46,7 @@ use crate::profile::{Locator, Read, ReadKind, ReadySignal};
 /// have to learn two different matching rules.
 pub fn emit_locate(loc: &Locator) -> Result<String> {
     Ok(match loc {
+        Locator::Fetch(_) => return Err(not_an_element(loc)),
         Locator::Selector(s) => format!("document.querySelector({})", js(s)?),
         Locator::ButtonText(t) => format!(
             "(Array.from(document.querySelectorAll('button,[role=\"button\"],a')) \
@@ -66,6 +71,7 @@ pub fn emit_locate(loc: &Locator) -> Result<String> {
 /// JS expression resolving to every element a [`Locator`] names.
 pub fn emit_locate_all(loc: &Locator) -> Result<String> {
     Ok(match loc {
+        Locator::Fetch(_) => return Err(not_an_element(loc)),
         Locator::Selector(s) => format!("Array.from(document.querySelectorAll({}))", js(s)?),
         Locator::ButtonText(t) => format!(
             "Array.from(document.querySelectorAll('button,[role=\"button\"],a')) \
@@ -120,6 +126,15 @@ pub fn emit_ready_probe(signals: &[ReadySignal]) -> Result<String> {
 /// ARIA grid built from divs reads the same as a real table — consoles use both
 /// and a profile author should not have to care which.
 pub fn emit_read(read: &Read) -> Result<String> {
+    if let Some(why) = read.refusal() {
+        return Err(SitesError::Config(format!("read '{}': {why}", read.name)));
+    }
+    if read.fetch().is_some() {
+        return Err(SitesError::Config(format!(
+            "read '{}' is a fetch read; emit it with emit_fetch",
+            read.name
+        )));
+    }
     let one = emit_locate(&read.locator)?;
     let all = emit_locate_all(&read.locator)?;
     Ok(match &read.kind {
@@ -134,6 +149,7 @@ pub fn emit_read(read: &Read) -> Result<String> {
              .map(r => Array.from(r.querySelectorAll('th,td,[role=\"cell\"],[role=\"columnheader\"]')) \
              .map({TEXT_OF})).filter(r => r.length) : null)({one})"
         ),
+        ReadKind::Json(_) => unreachable!("a json read is a fetch read, refused above"),
     })
 }
 
@@ -210,6 +226,9 @@ pub const DEFAULT_READ_LIMIT: usize = 20_000;
 /// answer is worse than a big one, because the caller cannot tell a short log
 /// from a truncated one and will reason about the wrong thing.
 pub fn emit_read_bounded(read: &Read, limit: usize) -> Result<String> {
+    if let Some((path, ptr)) = read.fetch() {
+        return emit_fetch_call(path, ptr, limit, &serde_json::Map::new());
+    }
     let inner = emit_read(read)?;
     let present = match &read.kind {
         // Count is never "absent": zero IS the answer.
@@ -220,22 +239,102 @@ pub fn emit_read_bounded(read: &Read, limit: usize) -> Result<String> {
     Ok(format!(
         "(() => {{ const present = {present}; const v = {inner}; \
          if (!present) return {{status:'absent', value:null}}; \
-         const empty = v === null || v === '' || (Array.isArray(v) && v.length === 0); \
-         if (empty) return {{status:'empty', value:v}}; \
-         const LIM = {limit}; \
-         if (typeof v === 'string' && v.length > LIM) \
-           return {{status:'found', truncated:true, totalLen:v.length, \
-                    returnedLen:LIM, value:v.slice(0,LIM)}}; \
-         if (Array.isArray(v)) {{ \
-           const flat = JSON.stringify(v); \
-           if (flat.length > LIM) {{ \
-             const keep = []; let used = 0; \
-             for (const row of v) {{ const r = JSON.stringify(row); \
-               if (used + r.length > LIM) break; keep.push(row); used += r.length; }} \
-             return {{status:'found', truncated:true, totalItems:v.length, \
-                      returnedItems:keep.length, value:keep}}; }} }} \
-         return {{status:'found', truncated:false, value:v}}; }})()"
+         const LIM = {limit}; return {BOUND}(v, LIM); }})()"
     ))
+}
+
+/// The shared verdict on a value: `empty` (null, `''`, `[]`, `{}`), or `found`
+/// with any cut reported — `totalLen`/`returnedLen` for a string,
+/// `totalItems`/`returnedItems` for a list, `totalKeys`/`returnedKeys` for an
+/// object.
+const BOUND: &str = "((v, LIM) => { \
+     const empty = v === null || v === '' || (Array.isArray(v) && v.length === 0) || \
+       (typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length === 0); \
+     if (empty) return {status:'empty', value:v}; \
+     if (typeof v === 'string' && v.length > LIM) \
+       return {status:'found', truncated:true, totalLen:v.length, returnedLen:LIM, value:v.slice(0,LIM)}; \
+     if (Array.isArray(v)) { \
+       if (JSON.stringify(v).length > LIM) { \
+         const keep = []; let used = 0; \
+         for (const row of v) { const r = JSON.stringify(row ?? null); \
+           if (used + r.length > LIM) break; keep.push(row); used += r.length; } \
+         return {status:'found', truncated:true, totalItems:v.length, returnedItems:keep.length, value:keep}; } } \
+     else if (typeof v === 'object' && v !== null) { \
+       if (JSON.stringify(v).length > LIM) { \
+         const keys = Object.keys(v); const keep = {}; let used = 0; let n = 0; \
+         for (const k of keys) { const r = JSON.stringify(k).length + JSON.stringify(v[k] ?? null).length + 2; \
+           if (used + r > LIM) break; keep[k] = v[k]; used += r; n++; } \
+         return {status:'found', truncated:true, totalKeys:keys.length, returnedKeys:n, value:keep}; } } \
+     return {status:'found', truncated:false, value:v}; })";
+
+/// How long a fetch read waits for its answer before it reports blind.
+pub const FETCH_TIMEOUT_MS: u64 = 15_000;
+
+/// JS **function** `(async (params) => verdict)` for a fetch read.
+///
+/// The request is a GET of `path` on the page's own origin with the page's
+/// cookies, so it reads exactly what the signed-in operator can read and
+/// nothing else; there is no method, header or body to set. Each `{param}` is
+/// filled from `params` with `encodeURIComponent`, and the filled URL is checked
+/// against `location.origin` again before it is sent.
+///
+/// The verdict is `found` / `empty` (as [`emit_read_bounded`], plus `{}`),
+/// `absent` when the document holds nothing at `pointer`, or `blind` with
+/// `http` and `error` when there is no document to judge: a missing param, a
+/// non-2xx status, a body that is not JSON, a redirect off the origin, a network
+/// error or a timeout. A failed fetch is never `empty`.
+pub fn emit_fetch(path: &FetchPath, pointer: &JsonPointer, limit: usize) -> Result<String> {
+    let path = FetchPath::parse(path.as_str()).map_err(SitesError::Config)?;
+    let pointer = JsonPointer::parse(pointer.as_str()).map_err(SitesError::Config)?;
+    let template = js(path.as_str())?;
+    let ptr = js(pointer.as_str())?;
+    let ms = FETCH_TIMEOUT_MS;
+    Ok(format!(
+        "(async (P) => {{ const TEMPLATE = {template}; const POINTER = {ptr}; const LIM = {limit}; const MS = {ms}; \
+         const blind = (error, http) => ({{status:'blind', http: http === undefined ? null : http, error, value:null}}); \
+         const missing = []; \
+         const path = TEMPLATE.replace(/\\{{([A-Za-z0-9_]+)\\}}/g, (_, k) => {{ \
+           const v = P ? P[k] : undefined; \
+           if (typeof v !== 'string' || v === '') {{ missing.push(k); return ''; }} \
+           return encodeURIComponent(v); }}); \
+         if (missing.length) return blind('missing params: ' + missing.join(', ')); \
+         let u; try {{ u = new URL(path, location.origin); }} catch (e) {{ return blind('bad path: ' + path); }} \
+         if (u.origin !== location.origin) return blind('refused: ' + path + ' leaves ' + location.origin); \
+         const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), MS); \
+         let r; let text; \
+         try {{ \
+           r = await fetch(u.pathname + u.search, {{method:'GET', credentials:'same-origin', cache:'no-store', \
+             redirect:'follow', signal:ctl.signal, headers:{{Accept:'application/json'}}}}); \
+           text = await r.text(); \
+         }} catch (e) {{ \
+           return blind((e && e.name === 'AbortError') ? 'timeout after ' + MS + ' ms' : 'network: ' + String(e)); \
+         }} finally {{ clearTimeout(timer); }} \
+         if (r.redirected && new URL(r.url).origin !== location.origin) \
+           return blind('redirected off the origin to ' + new URL(r.url).origin, r.status); \
+         if (!r.ok) return blind('http ' + r.status + ': ' + text.slice(0, 200), r.status); \
+         let v; try {{ v = JSON.parse(text); }} catch (e) {{ \
+           return blind('not json (' + (r.headers.get('content-type') || 'no content-type') + '): ' + text.slice(0, 200), r.status); }} \
+         if (POINTER !== '') {{ \
+           for (const raw of POINTER.slice(1).split('/')) {{ \
+             const k = raw.replace(/~1/g, '/').replace(/~0/g, '~'); \
+             if (Array.isArray(v)) {{ \
+               if (!/^(0|[1-9][0-9]*)$/.test(k) || Number(k) >= v.length) return {{status:'absent', http:r.status, value:null}}; \
+               v = v[Number(k)]; \
+             }} else if (v !== null && typeof v === 'object' && Object.prototype.hasOwnProperty.call(v, k)) {{ v = v[k]; }} \
+             else return {{status:'absent', http:r.status, value:null}}; }} }} \
+         return Object.assign({{http:r.status}}, {BOUND}(v, LIM)); }})"
+    ))
+}
+
+/// [`emit_fetch`] called with these params: a JS expression resolving to the
+/// verdict, the shape a test executor evaluates.
+pub fn emit_fetch_call(
+    path: &FetchPath,
+    pointer: &JsonPointer,
+    limit: usize,
+    params: &serde_json::Map<String, serde_json::Value>,
+) -> Result<String> {
+    Ok(format!("({})({})", emit_fetch(path, pointer, limit)?, js(params)?))
 }
 
 /// JS expression that clicks the located element and resolves to whether it was
@@ -468,6 +567,77 @@ mod tests {
         // and the needle is still escaped data, same rule as everywhere else
         let nasty = emit_locate(&Locator::ButtonTextPrefix("a\"); alert(1); //".into())).unwrap();
         assert!(!nasty.contains("); alert(1); //\"") || nasty.contains("\\\""), "{nasty}");
+    }
+
+    fn fetch_read(path: &str, ptr: &str) -> Read {
+        Read {
+            name: "q".into(),
+            locator: Locator::Fetch(FetchPath::parse(path).unwrap()),
+            kind: ReadKind::Json(JsonPointer::parse(ptr).unwrap()),
+        }
+    }
+
+    #[test]
+    fn a_fetch_read_is_a_same_origin_get_with_the_session() {
+        let r = fetch_read("/api/v1/rules", "/data");
+        let (path, ptr) = r.fetch().unwrap();
+        let f = emit_fetch(path, ptr, 100).unwrap();
+        assert!(f.starts_with("(async (P) =>"), "{f}");
+        assert!(f.contains("method:'GET'"), "{f}");
+        assert!(f.contains("credentials:'same-origin'"), "{f}");
+        assert!(f.contains("u.origin !== location.origin"), "{f}");
+        assert!(f.contains("const LIM = 100"), "{f}");
+        assert!(!f.contains("method:'POST'") && !f.contains("body:"), "a read sends no body: {f}");
+    }
+
+    #[test]
+    fn a_failed_fetch_is_blind_never_empty() {
+        let r = fetch_read("/api", "");
+        let (path, ptr) = r.fetch().unwrap();
+        let f = emit_fetch(path, ptr, 100).unwrap();
+        for why in ["'http '", "'not json ('", "'network: '", "'timeout after '", "'missing params: '", "'redirected off the origin to '"] {
+            assert!(f.contains(why), "{why} must be named: {f}");
+        }
+        assert!(f.contains("status:'blind'"), "{f}");
+        assert!(f.contains("status:'absent'"), "a pointer miss is absent: {f}");
+    }
+
+    #[test]
+    fn the_fetch_template_and_pointer_are_json_escaped_data() {
+        let r = fetch_read("/api/q?query={promql}", "/a~1b");
+        let (path, ptr) = r.fetch().unwrap();
+        let call = emit_fetch_call(path, ptr, 10, &serde_json::json!({"promql": "up{job=\"x\"}'); alert(1); //"}).as_object().unwrap().clone()).unwrap();
+        assert!(call.contains(r#"const TEMPLATE = "/api/q?query={promql}""#), "{call}");
+        assert!(call.contains(r#"const POINTER = "/a~1b""#), "{call}");
+        let arg = call.rsplit_once(")(").unwrap().1.strip_suffix(')').unwrap();
+        let back: serde_json::Value = serde_json::from_str(arg).unwrap();
+        assert_eq!(back["promql"], "up{job=\"x\"}'); alert(1); //", "a param stays data");
+        assert!(call.contains("encodeURIComponent(v)"), "{call}");
+    }
+
+    #[test]
+    fn a_fetch_read_through_the_checked_emitter_is_a_call_not_a_dom_read() {
+        let js = emit_read_checked(&fetch_read("/api/v1/rules", "")).unwrap();
+        assert!(js.starts_with("((async (P) =>") && js.ends_with(")({})"), "{js}");
+        assert!(!js.contains("document.querySelector"), "{js}");
+    }
+
+    #[test]
+    fn emission_refuses_a_fetch_path_that_did_not_come_through_parse() {
+        let raw: Read = serde_json::from_value(serde_json::json!({
+            "name": "x", "locator": {"fetch": "https://other.example.com/"}, "kind": {"json": ""}
+        }))
+        .unwrap();
+        assert!(emit_read_checked(&raw).is_err());
+        let (path, ptr) = raw.fetch().unwrap();
+        assert!(emit_fetch(path, ptr, 10).is_err());
+        assert!(emit_click(&Locator::Fetch(FetchPath::parse("/api").unwrap())).is_err());
+    }
+
+    #[test]
+    fn the_shared_bound_reports_a_cut_object_and_counts_an_empty_one() {
+        assert!(BOUND.contains("totalKeys") && BOUND.contains("returnedKeys"), "{BOUND}");
+        assert!(BOUND.contains("Object.keys(v).length === 0"), "{BOUND}");
     }
 
     #[test]

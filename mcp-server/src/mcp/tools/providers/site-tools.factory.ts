@@ -59,6 +59,7 @@ interface ToolSpec {
   describes?: string;
   input?: { submit: 'none' } | { submit: 'enter' } | { submit: 'click'; js: string };
   upload?: Record<string, never>;
+  fetch?: { path: string; params: string[] };
   window?: TimeWindow;
 }
 
@@ -505,6 +506,28 @@ function leafOf(site: SiteBundle, spec: ToolSpec): string {
   return spec.name.startsWith(prefix) ? spec.name.slice(prefix.length) : slug(spec.name);
 }
 
+/**
+ * The expression that runs a fetch read: its compiled function called with the
+ * caller's params, JSON-encoded so a value is data and never code. A param the
+ * path names and the caller did not give is refused before the page is touched.
+ */
+export function fetchCall(
+  spec: { js?: string; fetch?: { params: string[] } },
+  given: unknown,
+): { ok: true; expression: string } | { ok: false; missing: string[] } {
+  const want = spec.fetch?.params ?? [];
+  const from = given && typeof given === 'object' ? (given as Record<string, unknown>) : {};
+  const picked: Record<string, string> = {};
+  const missing: string[] = [];
+  for (const p of want) {
+    const v = from[p];
+    if (typeof v === 'string' && v !== '') picked[p] = v;
+    else missing.push(p);
+  }
+  if (missing.length > 0) return { ok: false, missing };
+  return { ok: true, expression: `(${spec.js ?? ''})(${JSON.stringify(picked)})` };
+}
+
 function routeParams(template: string): string[] {
   const out: string[] = [];
   for (const m of template.matchAll(/\{([^{}]+)\}/g)) {
@@ -713,7 +736,12 @@ export class SiteToolProvider extends ChromeIndependentToolProvider<SiteToolProv
           'Read a named region of a console page. The active tab must already be on that console ' +
           '(site_goto first); the result says found, empty or absent. ' +
           `Legal values — ${this.describeCatalogue(
-            (p) => (p.reads.size > 0 ? `${p.name}(${[...p.reads.keys()].join(', ')})` : null),
+            (p) =>
+              p.reads.size > 0
+                ? `${p.name}(${[...p.reads.entries()]
+                    .map(([leaf, spec]) => (spec.fetch?.params.length ? `${leaf}{${spec.fetch.params.join(',')}}` : leaf))
+                    .join(', ')})`
+                : null,
             readSites,
           )}`,
         argsSchema: PERMISSIVE,
@@ -723,6 +751,11 @@ export class SiteToolProvider extends ChromeIndependentToolProvider<SiteToolProv
             site: this.siteSchema(readSites),
             page: this.pageSchema(hasReads),
             region: { type: 'string', description: 'Region name on that page' },
+            params: {
+              type: 'object',
+              additionalProperties: { type: 'string' },
+              description: 'Fetch regions only: values for the {name} placeholders in the API path',
+            },
           },
           required: ['site', 'page', 'region'],
           additionalProperties: false,
@@ -1815,7 +1848,20 @@ export class SiteToolProvider extends ChromeIndependentToolProvider<SiteToolProv
       };
     }
 
-    const evalRes = await this.evaluate(spec.js ?? '');
+    let expression = spec.js ?? '';
+    if (spec.fetch) {
+      const call = fetchCall(spec, args.params);
+      if (!call.ok) {
+        return {
+          success: false,
+          error:
+            `'${label}' needs params: ${call.missing.join(', ')}; ` +
+            `pass params: {${spec.fetch.params.map((p) => `"${p}": "..."`).join(', ')}}`,
+        };
+      }
+      expression = call.expression;
+    }
+    const evalRes = await this.evaluate(expression);
     if (!evalRes.ok) return this.failed(evalRes);
     const value = evalRes.value ?? null;
     return {

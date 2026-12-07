@@ -11,7 +11,7 @@ one judge. The profile's `target` picks the executor:
 
 | `target` | identified by | locators | executor |
 |---|---|---|---|
-| `browser` (default — no `target` key) | `base_url` + `match` | CSS selectors, button-text matchers | JavaScript baked into the bundle, evaluated over CDP by the server |
+| `browser` (default — no `target` key) | `base_url` + `match` | CSS selectors, button-text matchers; `!fetch` paths for reads | JavaScript baked into the bundle, evaluated over CDP by the server |
 | `macos-app` | `bundle_id` | AX role + title/description/identifier/value matchers, scoped by `within` | the `curupira-ax` binary (Accessibility API), spawned by the server |
 
 A new target kind is a new backend — a locator vocabulary plus an executor — never
@@ -27,6 +27,62 @@ curupira-sites skill DIR              # generate the skill document (browser pro
 curupira-sites list DIR               # review surface, [MUTATES] marked
 curupira-sites tests DIR              # the qualifying suite each target carries
 ```
+
+## Read kinds (browser)
+
+| `locator` | `kind` | answers |
+|---|---|---|
+| `!selector`, `!button-text`, `!button-text-prefix`, `!button-text-contains` | `!text` | the first match's rendered text |
+| same | `!text-all` | every match's text, in order |
+| same | `!table` | a table or ARIA grid as rows of cell strings |
+| same | `!count` | how many match (never `absent`) |
+| same | `!attribute <name>` | one attribute of the first match |
+| `!fetch <path>` | `!json <pointer>` | the JSON a same-origin GET returns, at an RFC 6901 pointer |
+
+## Fetch reads
+
+A console's own JSON API often holds what its pages render. A fetch read asks it
+directly, inside the signed-in tab, with the page's session cookie:
+
+```yaml
+pages:
+  - name: alerting
+    route: /alerting/list
+    reads:
+      - name: firing_rules
+        locator: !fetch "/api/prometheus/grafana/api/v1/rules"
+        kind: !json "/data/groups"
+      - name: query
+        locator: !fetch "/api/datasources/proxy/uid/{uid}/api/v1/query?query={promql}"
+        kind: !json "/data/result"
+tests:
+  - name: rules answer
+    page: alerting
+    expect_reads:
+      - { read: firing_rules, outcome: found }
+      - { read: query, outcome: found, params: { uid: prom, promql: up } }
+```
+
+`site_read` takes the placeholders as `params`
+(`{site, page, region: query, params: {uid: prom, promql: up}}`); each value is
+percent-encoded, so it cannot add a path segment or a host. `!json ""` is the
+whole document.
+
+Read-only by construction: the type holds a path and nothing else, so the request
+is always a GET with no body. A path that could leave the page's origin (an
+absolute URL, `//host`, a relative path, a backslash, whitespace) is refused when
+the profile loads. The refusal is scoped to that one read: its siblings load,
+`check` fails naming it, and the stack lists it under `refused`. A `!fetch` on an
+action, a `!fetch` with a DOM kind, or `!json` on a DOM locator is refused the
+same way.
+
+The answer is `found` / `empty` (`null`, `""`, `[]`, `{}`) / `absent` (nothing at
+the pointer), each with `http`, or `blind` with `http` and `error` when there is
+no document to judge: a missing param, a non-2xx status, a body that is not JSON, a
+redirect off the origin, a network error or a 15 s timeout. A failed fetch is
+never `empty`. Large answers are cut and say so, as every read is (objects report
+`totalKeys` / `returnedKeys`). A page whose reads are all fetch reads needs no DOM
+ready signal.
 
 ## A macos-app profile
 
@@ -87,7 +143,8 @@ otherwise — the fail-safe direction.
 finding, not an error. A bare value cannot distinguish "not rendered" from
 "not there" from "there and holding nothing", and those need different responses.
 On a native target "the app is not running" and "this process is not trusted for
-Accessibility" are their own typed outcomes, never an `absent`.
+Accessibility" are their own typed outcomes, never an `absent`. A fetch read that got
+no document answers `blind`, never `empty`.
 
 **Ready only on a named signal.** A browser `goto` waits for the page's ready
 signals and names the ones that never held; an app `goto` does the same with AX

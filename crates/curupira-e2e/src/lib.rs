@@ -15,10 +15,26 @@ pub struct Fixture {
     stop: Option<mpsc::Sender<()>>,
 }
 
+/// One canned answer the fixture server gives for a path.
+#[derive(Clone)]
+pub struct Route {
+    pub path: &'static str,
+    pub status: u16,
+    pub content_type: &'static str,
+    pub body: String,
+}
+
 impl Fixture {
     /// Serve `html` on a loopback port and return its URL.
     #[must_use]
     pub fn serve(html: &str) -> Self {
+        Self::serve_with(html, Vec::new())
+    }
+
+    /// Serve `html` at every path except those `routes` answer, matched on the
+    /// path without its query.
+    #[must_use]
+    pub fn serve_with(html: &str, routes: Vec<Route>) -> Self {
         let server = tiny_http::Server::http("127.0.0.1:0").expect("bind fixture server");
         let url = format!("http://{}/", server.server_addr());
         let body = html.to_string();
@@ -30,11 +46,18 @@ impl Fixture {
                 }
                 match server.recv_timeout(std::time::Duration::from_millis(100)) {
                     Ok(Some(req)) => {
+                        let path = req.url().split('?').next().unwrap_or_default().to_string();
+                        let (status, ctype, bytes) = routes
+                            .iter()
+                            .find(|r| r.path == path)
+                            .map_or((200, "text/html; charset=utf-8", body.clone()), |r| {
+                                (r.status, r.content_type, r.body.clone())
+                            });
                         let resp = tiny_http::Response::new(
-                            200.into(),
-                            vec![tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap()],
-                            Cursor::new(body.clone().into_bytes()),
-                            Some(body.len()),
+                            status.into(),
+                            vec![tiny_http::Header::from_bytes(&b"Content-Type"[..], ctype.as_bytes()).unwrap()],
+                            Cursor::new(bytes.clone().into_bytes()),
+                            Some(bytes.len()),
                             None,
                         );
                         let _ = req.respond(resp);
@@ -71,12 +94,21 @@ where
     F: FnOnce(chromiumoxide::Page) -> Fut,
     Fut: std::future::Future<Output = T>,
 {
+    with_fixture_routes(html, Vec::new(), f).await
+}
+
+/// [`with_fixture`] with canned API answers beside the page.
+pub async fn with_fixture_routes<F, Fut, T>(html: &str, routes: Vec<Route>, f: F) -> T
+where
+    F: FnOnce(chromiumoxide::Page) -> Fut,
+    Fut: std::future::Future<Output = T>,
+{
     // Browser E2E tests each launch a Chromium; parallel launches contend and
     // one fails. Serialize the browser section with a process-global lock so the
     // suite is order- and parallelism-independent.
     static BROWSER_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = BROWSER_LOCK.lock().await;
-    let fx = Fixture::serve(html);
+    let fx = Fixture::serve_with(html, routes);
     let cfg = BrowserConfig::builder()
         .build()
         .expect("browser config");
