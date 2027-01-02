@@ -1,7 +1,7 @@
 /**
  * XState Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for XState finite state machine debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's XState 5.20.x architecture
+ * Made for the app's XState 5.20.x architecture
  */
 
 export const xstateToolSchemas = {

@@ -15,7 +15,7 @@ docker build -t curupira:$IMAGE_TAG .
 
 # Tag for registry
 echo "🏷️  Tagging for registry..."
-REGISTRY="registry.plo.quero.local/tools/curupira"
+REGISTRY="${CURUPIRA_REGISTRY:-registry.example.internal/tools/curupira}"
 docker tag curupira:$IMAGE_TAG $REGISTRY:$IMAGE_TAG
 docker tag curupira:$IMAGE_TAG $REGISTRY:staging
 
@@ -33,7 +33,7 @@ cat > kustomization.yaml << EOF
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: novaskyn-staging
+namespace: app-staging
 
 resources:
   - ../../base
@@ -56,10 +56,10 @@ kubectl apply -k .
 
 # Wait for rollout
 echo "⏳ Waiting for rollout..."
-kubectl -n novaskyn-staging rollout status deployment/curupira
+kubectl -n app-staging rollout status deployment/curupira
 
 # Show status
 echo "✅ Deployment complete!"
-kubectl -n novaskyn-staging get pods -l app=curupira
+kubectl -n app-staging get pods -l app=curupira
 
-echo "🔗 WebSocket URL: wss://curupira.novaskyn.staging.plo.quero.local/mcp"
+echo "🔗 WebSocket URL: wss://curupira.staging.example.internal/mcp"

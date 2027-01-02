@@ -1,7 +1,7 @@
 /**
  * Apollo Client Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for Apollo Client GraphQL debugging tools
- * Tailored for NovaSkyn's Apollo Client 3.13.x architecture
+ * Made for the app's Apollo Client 3.13.x architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

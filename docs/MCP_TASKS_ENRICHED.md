@@ -822,7 +822,7 @@ test('state resource captures snapshots', async () => {
   ],
   "host_permissions": [
     "http://localhost:*/*",
-    "https://*.novaskyn.com/*"
+    "https://*.example.com/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js",

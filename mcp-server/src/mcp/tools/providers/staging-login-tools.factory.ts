@@ -1,6 +1,6 @@
 /**
  * Staging Login Tool Provider Factory - Level 2 (MCP Core)
- * Automated login for NovaSkyn staging environment
+ * Automated login for a staging environment
  *
  * Usage:
  *   1. chrome_launch() - Launch Chrome with debugging
@@ -14,6 +14,9 @@ import type { BaseToolProviderConfig } from '../base-tool-provider.js';
 import { BaseToolProvider } from '../base-tool-provider.js';
 import type { Schema } from '../../../core/interfaces/validator.interface.js';
 import { withCDPCommand, withScriptExecution } from '../patterns/common-handlers.js';
+
+const DEFAULT_LOGIN_URL =
+  process.env.CURUPIRA_STAGING_LOGIN_URL ?? 'https://staging.example.com/login';
 
 // Schema definitions
 const stagingLoginSchema: Schema<{
@@ -35,7 +38,7 @@ const stagingLoginSchema: Schema<{
     return {
       email: obj.email,
       password: obj.password,
-      url: typeof obj.url === 'string' ? obj.url : 'https://staging.novaskyn.com/login',
+      url: typeof obj.url === 'string' ? obj.url : DEFAULT_LOGIN_URL,
     };
   },
   safeParse: (value) => {
@@ -53,7 +56,7 @@ class StagingLoginToolProvider extends BaseToolProvider {
     this.registerTool(
       this.createTool(
         'staging_login',
-        'Login to NovaSkyn staging environment (requires connected Chrome via chrome_connect)',
+        'Login to the staging environment (requires connected Chrome via chrome_connect)',
         stagingLoginSchema,
         async (args, context) => {
           context.logger.info({ url: args.url }, 'Performing staging login');
@@ -73,7 +76,7 @@ class StagingLoginToolProvider extends BaseToolProvider {
               data: {
                 troubleshooting: [
                   'Make sure Chrome is connected via chrome_connect',
-                  'Check if staging.novaskyn.com is accessible',
+                  'Check that the login URL is accessible',
                 ],
               },
             };
@@ -97,7 +100,7 @@ class StagingLoginToolProvider extends BaseToolProvider {
               error: 'Login form not found - page may not have loaded correctly',
               data: {
                 troubleshooting: [
-                  'Check if staging.novaskyn.com is accessible',
+                  'Check that the login URL is accessible',
                   'The page may be loading slowly - try again',
                   'Check browser console for errors',
                 ],
@@ -196,7 +199,7 @@ class StagingLoginToolProvider extends BaseToolProvider {
             },
             url: {
               type: 'string',
-              description: 'Login URL (default: https://staging.novaskyn.com/login)',
+              description: `Login URL (default: ${DEFAULT_LOGIN_URL}, set by CURUPIRA_STAGING_LOGIN_URL)`,
             },
           },
           required: ['email', 'password'],
@@ -276,7 +279,7 @@ export class StagingLoginToolProviderFactory extends BaseProviderFactory<Staging
   create(deps: ProviderDependencies): StagingLoginToolProvider {
     const config: BaseToolProviderConfig = {
       name: 'staging-login',
-      description: 'NovaSkyn staging login automation',
+      description: 'Staging login automation',
     };
 
     return new StagingLoginToolProvider(

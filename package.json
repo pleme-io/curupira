@@ -63,7 +63,7 @@
     "docker:shell": "docker-compose exec curupira sh",
     "// === DEPLOYMENT === ": "",
     "deploy:staging": "npm run build:staging && npm run docker:build && ./scripts/deploy-staging.sh",
-    "deploy:check": "kubectl -n novaskyn-staging get pods -l app=curupira"
+    "deploy:check": "kubectl -n app-staging get pods -l app=curupira"
   },
   "keywords": [
     "mcp",

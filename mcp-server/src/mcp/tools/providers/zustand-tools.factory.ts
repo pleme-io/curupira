@@ -1,7 +1,7 @@
 /**
  * Zustand Store Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for Zustand state management debugging tools
- * Tailored for NovaSkyn's Zustand 5.0.x architecture
+ * Made for the app's Zustand 5.0.x architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

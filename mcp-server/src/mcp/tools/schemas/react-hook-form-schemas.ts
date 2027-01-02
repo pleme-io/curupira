@@ -1,7 +1,7 @@
 /**
  * React Hook Form Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for React Hook Form debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's form management architecture
+ * Made for the app's form management architecture
  */
 
 export const reactHookFormToolSchemas = {

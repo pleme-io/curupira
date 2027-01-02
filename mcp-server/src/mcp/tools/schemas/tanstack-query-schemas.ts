@@ -1,7 +1,7 @@
 /**
  * TanStack Query Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for TanStack Query (React Query) debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's TanStack Query 5.87.x architecture
+ * Made for the app's TanStack Query 5.87.x architecture
  */
 
 export const tanstackQueryToolSchemas = {

@@ -1,7 +1,7 @@
 /**
  * Zustand Store Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for Zustand state management debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's Zustand 5.0.x architecture
+ * Made for the app's Zustand 5.0.x architecture
  */
 
 export const zustandToolSchemas = {

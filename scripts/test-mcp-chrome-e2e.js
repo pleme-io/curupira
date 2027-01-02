@@ -101,7 +101,7 @@ async function runTests() {
     const navigateResponse = await makeRequest('tools/call', {
       name: 'page/navigate',
       arguments: {
-        url: 'http://novaskyn.staging.plo.quero.local'
+        url: 'http://app.staging.example.internal'
       }
     });
     console.log(`Response: ${JSON.stringify(navigateResponse, null, 2)}`);

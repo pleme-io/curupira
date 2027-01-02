@@ -126,8 +126,8 @@ export const DEFAULT_STAGING_CONFIG: CurupiraConfig = {
     host: '0.0.0.0',
     cors: {
       origins: [
-        'https://novaskyn.staging.plo.quero.local',
-        'https://curupira.novaskyn.staging.plo.quero.local'
+        'https://app.staging.example.internal',
+        'https://curupira.staging.example.internal'
       ],
       credentials: true
     }
@@ -158,8 +158,8 @@ export const DEFAULT_PRODUCTION_CONFIG: CurupiraConfig = {
     host: '0.0.0.0',
     cors: {
       origins: [
-        'https://novaskyn.com',
-        'https://curupira.novaskyn.com'
+        'https://example.com',
+        'https://curupira.example.com'
       ],
       credentials: true
     }

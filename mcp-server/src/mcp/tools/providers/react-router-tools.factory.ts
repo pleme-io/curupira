@@ -1,7 +1,7 @@
 /**
  * React Router Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for React Router debugging tools
- * Tailored for NovaSkyn's React Router navigation architecture
+ * Made for the app's React Router navigation architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

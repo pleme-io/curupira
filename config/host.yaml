@@ -92,11 +92,11 @@ resources:
   maxNetworkRequests: 500
   cacheSize: 100
 
-# Storage configuration - Using PLO cluster MinIO via Istio
+# Storage configuration - a MinIO behind Istio
 storage:
   minio:
     enabled: true
-    endPoint: "minio.infrastructure.plo.quero.local"
+    endPoint: "minio.example.internal"
     port: 80  # Istio Gateway HTTP port
     useSSL: false
     accessKey: "minioadmin"

@@ -1,7 +1,7 @@
 /**
  * XState Machine Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for XState finite state machine debugging tools
- * Tailored for NovaSkyn's XState 5.20.x architecture
+ * Made for the app's XState 5.20.x architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

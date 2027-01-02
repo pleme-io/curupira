@@ -70,7 +70,7 @@ Curupira is an MCP (Model Context Protocol) debugging tool for React application
 
 ### Task 3: Kubernetes Deployment Configuration ✅
 **Status**: PENDING
-**Description**: Configure Curupira for NovaSkyn staging with proper transport settings
+**Description**: Configure Curupira for staging with proper transport settings
 
 **Implementation Checklist**:
 - [ ] Create ConfigMap with YAML configuration

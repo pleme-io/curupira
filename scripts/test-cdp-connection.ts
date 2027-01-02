@@ -84,7 +84,7 @@ async function testCDPConnection() {
       },
       body: `
         module.exports = async ({ page }) => {
-          await page.goto('http://novaskyn.staging.plo.quero.local', { waitUntil: 'networkidle2' });
+          await page.goto('http://app.staging.example.internal', { waitUntil: 'networkidle2' });
           const title = await page.title();
           return { title, url: page.url() };
         }

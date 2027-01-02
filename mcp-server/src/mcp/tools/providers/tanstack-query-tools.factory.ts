@@ -1,7 +1,7 @@
 /**
  * TanStack Query Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for TanStack Query (React Query) debugging tools
- * Tailored for NovaSkyn's TanStack Query 5.87.x architecture
+ * Made for the app's TanStack Query 5.87.x architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

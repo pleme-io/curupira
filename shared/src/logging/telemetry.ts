@@ -146,7 +146,7 @@ export const DEFAULT_TELEMETRY_CONFIG: TelemetryConfig = {
   privacy: {
     anonymizeUserIds: true,
     redactSensitiveData: true,
-    allowedDomains: ['localhost', '*.novaskyn.com', '*.plo.quero.local']
+    allowedDomains: ['localhost', '*.example.com', '*.example.internal']
   }
 }
 

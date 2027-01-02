@@ -94,15 +94,15 @@ storage:
 storage:
   minio:
     enabled: true
-    endPoint: "minio.infrastructure.plo.quero.local"
+    endPoint: "minio.example.internal"
     port: 31900  # NodePort for host access
     useSSL: false
     bucket: "curupira-staging"
 ```
 
 **Note**: When running Curupira from the host (not inside Kubernetes), use the NodePort endpoint:
-- MinIO API: `http://minio.infrastructure.plo.quero.local:31900`
-- MinIO Console: `http://minio-console.infrastructure.plo.quero.local`
+- MinIO API: `http://minio.example.internal:31900`
+- MinIO Console: `http://minio-console.example.internal`
 
 ## How It Works
 

@@ -1,7 +1,7 @@
 /**
  * Vite Development Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for Vite development debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's Vite build and development environment
+ * Made for the app's Vite build and development environment
  */
 
 export const viteToolSchemas = {

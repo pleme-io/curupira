@@ -64,8 +64,8 @@ curupira start --config ./config/production.yaml
 
 ```bash
 # Clone the repository
-git clone https://github.com/pleme-io/nexus.git
-cd nexus/pkgs/services/typescript/curupira
+git clone https://github.com/pleme-io/curupira.git
+cd curupira
 
 # Install dependencies
 npm install

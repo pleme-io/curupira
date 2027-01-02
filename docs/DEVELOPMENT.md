@@ -7,9 +7,9 @@ standing: historical
 ## Quick Start
 
 ```bash
-# 1. Clone the Nexus monorepo
-git clone https://github.com/pleme-io/nexus.git
-cd nexus/pkgs/services/typescript/curupira
+# 1. Clone the repository
+git clone https://github.com/pleme-io/curupira.git
+cd curupira
 
 # 2. Install dependencies
 npm install

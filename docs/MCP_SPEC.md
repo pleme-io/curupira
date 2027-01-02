@@ -6,9 +6,9 @@ standing: historical
 
 ## Overview
 
-**Curupira** is a Model Context Protocol (MCP) debugging tool that provides AI assistants with direct access to browser DevTools, React state, and runtime debugging capabilities for the NovaSkyn frontend. Named after the Brazilian forest guardian spirit with backward feet, Curupira helps developers trace backwards through code execution to find and fix issues.
+**Curupira** is a Model Context Protocol (MCP) debugging tool that provides AI assistants with direct access to browser DevTools, React state, and runtime debugging capabilities for the app frontend. Named after the Brazilian forest guardian spirit with backward feet, Curupira helps developers trace backwards through code execution to find and fix issues.
 
-**Project Location**: `/home/luis/code/github/pleme-io/nexus/pkgs/tools/curupira/`
+**Project Location**: `pkgs/tools/curupira/`
 
 ## Current Status: Specification Phase
 
@@ -17,7 +17,7 @@ standing: historical
 Curupira consists of three components working together:
 
 1. **Chrome Extension** (TypeScript)
-   - Injects scripts into the NovaSkyn frontend
+   - Injects scripts into the app frontend
    - Accesses Chrome DevTools Protocol
    - Bridges browser and MCP server
 
@@ -27,7 +27,7 @@ Curupira consists of three components working together:
    - Exposes debugging capabilities as MCP resources/tools
 
 3. **Frontend Integration** (TypeScript)
-   - Minimal runtime injected into NovaSkyn
+   - Minimal runtime injected into the app
    - Hooks for state management libraries
    - Performance monitoring
 
@@ -303,7 +303,7 @@ The system provides:
     ],
     "host_permissions": [
       "http://localhost:*/*",
-      "https://*.novaskyn.com/*"
+      "https://*.example.com/*"
     ]
   }
   ```
@@ -559,7 +559,7 @@ The system provides:
 - [ ] Test CORS handling
 - [ ] Run: `npm test src/mcp-server/security.test.ts`
 
-#### Task 5.3: Kubernetes Deployment (NovaSkyn Pattern)
+#### Task 5.3: Kubernetes Deployment (App Pattern)
 
 - [ ] Create multi-stage Dockerfile:
   ```dockerfile
@@ -619,7 +619,7 @@ The system provides:
 #### Task 5.6: End-to-End Testing
 
 - [ ] Test complete debugging workflow
-- [ ] Test with real NovaSkyn app
+- [ ] Test with real app
 - [ ] Verify all MCP capabilities
 - [ ] Performance benchmarking
 - [ ] Run: `npm test:e2e:mcp`
@@ -855,10 +855,10 @@ CURUPIRA_LOG_LEVEL=debug
 
 ```bash
 # .env.staging
-CURUPIRA_WS_URL=wss://curupira.novaskyn.staging.plo.quero.local/mcp
+CURUPIRA_WS_URL=wss://curupira.staging.example.internal/mcp
 CURUPIRA_AUTH_ENABLED=true
 CURUPIRA_AUTH_TOKEN=${CURUPIRA_STAGING_AUTH_TOKEN}
-CURUPIRA_ALLOWED_ORIGINS=https://novaskyn.staging.plo.quero.local
+CURUPIRA_ALLOWED_ORIGINS=https://app.staging.example.internal
 ```
 
 ### Curupira Package.json Scripts
@@ -1093,7 +1093,7 @@ CMD ["node", "dist/index.js"]
 - [ ] **Performance Optimization**: Suggest improvements
 - [ ] **State Reconstruction**: Replay exact error conditions
 
-### NovaSkyn-Specific Scenarios
+### App-Specific Scenarios
 - [ ] Debug lazy-loaded pigeon icon state machines
 - [ ] Trace GraphQL "products on Product" errors
 - [ ] Monitor cart persistence with Zustand
@@ -1107,7 +1107,7 @@ CMD ["node", "dist/index.js"]
 
 ### Phase 1: MVP (Current)
 - Core MCP implementation
-- Chrome extension for NovaSkyn
+- Chrome extension for the app
 - Basic state management access
 - Local development focus
 
@@ -1130,7 +1130,7 @@ CMD ["node", "dist/index.js"]
 - **Test generation**: From debug sessions
 - **Documentation generation**: From runtime behavior
 
-### NovaSkyn-Specific Features
+### App-Specific Features
 - **Panda CSS analyzer**: Runtime style debugging
 - **Vite HMR inspector**: State preservation debugging
 - **MSW interceptor**: Mock management UI
@@ -1223,14 +1223,14 @@ CMD ["node", "dist/index.js"]
     "http://localhost:*/*",
     "https://localhost:*/*",
     "http://127.0.0.1:*/*",
-    "https://*.novaskyn.com/*",
-    "https://*.staging.plo.quero.local/*"
+    "https://*.example.com/*",
+    "https://*.staging.example.internal/*"
   ],
   "content_scripts": [{
     "matches": [
       "http://localhost:*/*",
-      "https://*.novaskyn.com/*",
-      "https://*.staging.plo.quero.local/*"
+      "https://*.example.com/*",
+      "https://*.staging.example.internal/*"
     ],
     "js": ["content-script.js"],
     "run_at": "document_start",
@@ -1345,12 +1345,12 @@ npm run dev
 ```bash
 # 1. Build and push image
 npm run docker:build
-docker tag curupira:latest registry.plo.quero.local/tools/curupira:staging
-docker push registry.plo.quero.local/tools/curupira:staging
+docker tag curupira:latest registry.example.internal/tools/curupira:staging
+docker push registry.example.internal/tools/curupira:staging
 
 # 2. Update Kubernetes manifests
 cd k8s/overlays/staging
-kustomize edit set image curupira=registry.plo.quero.local/tools/curupira:staging
+kustomize edit set image curupira=registry.example.internal/tools/curupira:staging
 
 # 3. Commit and push (FluxCD will deploy)
 git add -A
@@ -1359,16 +1359,16 @@ git push
 
 # 4. Monitor deployment
 flux get kustomization curupira-staging
-kubectl -n novaskyn-staging get pods -l app=curupira
+kubectl -n app-staging get pods -l app=curupira
 
 # 5. Test connection
-wscat -c wss://curupira.novaskyn.staging.plo.quero.local/mcp
+wscat -c wss://curupira.staging.example.internal/mcp
 ```
 
-## Integration with NovaSkyn Frontend
+## Integration with App Frontend
 
 ```typescript
-// In NovaSkyn frontend: src/lib/curupira.ts
+// In the app frontend: src/lib/curupira.ts
 export const initCurupira = async () => {
   // Only in development/staging
   if (!import.meta.env.DEV && !window.location.hostname.includes('staging')) {
@@ -1383,7 +1383,7 @@ export const initCurupira = async () => {
 
   // Initialize bridge
   window.__CURUPIRA_BRIDGE__.init({
-    appName: 'novaskyn',
+    appName: 'my-app',
     version: '1.0.0',
     environment: import.meta.env.MODE
   })
@@ -1454,11 +1454,11 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: curupira
-  namespace: novaskyn-staging
+  namespace: app-staging
   labels:
     app: curupira
     component: debugging
-    product: novaskyn
+    product: my-app
 spec:
   replicas: 1  # Single instance for staging
   selector:
@@ -1469,12 +1469,12 @@ spec:
       labels:
         app: curupira
         component: debugging
-        product: novaskyn
+        product: my-app
         environment: staging
     spec:
       containers:
       - name: curupira
-        image: registry.plo.quero.local/tools/curupira:staging
+        image: registry.example.internal/tools/curupira:staging
         ports:
         - containerPort: 8080
           name: http-ws
@@ -1484,7 +1484,7 @@ spec:
         - name: CURUPIRA_PORT
           value: "8080"
         - name: CURUPIRA_ALLOWED_ORIGINS
-          value: "https://novaskyn.staging.plo.quero.local"
+          value: "https://app.staging.example.internal"
         - name: CURUPIRA_AUTH_TOKEN
           valueFrom:
             secretKeyRef:
@@ -1521,7 +1521,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: curupira
-  namespace: novaskyn-staging
+  namespace: app-staging
   labels:
     app: curupira
 spec:
@@ -1535,7 +1535,7 @@ spec:
     app: curupira
 ```
 
-### Istio VirtualService (NovaSkyn Pattern)
+### Istio VirtualService (App Pattern)
 
 ```yaml
 # k8s/base/virtualservice.yaml
@@ -1543,12 +1543,12 @@ apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
   name: curupira
-  namespace: novaskyn-staging
+  namespace: app-staging
 spec:
   hosts:
-  - curupira.novaskyn.staging.plo.quero.local
+  - curupira.staging.example.internal
   gateways:
-  - istio-system/novaskyn-gateway
+  - istio-system/app-gateway
   http:
   - match:
     - uri:
@@ -1569,7 +1569,7 @@ spec:
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: novaskyn-staging
+namespace: app-staging
 
 resources:
   - ../../base
@@ -1579,7 +1579,7 @@ patchesStrategicMerge:
 
 images:
   - name: curupira
-    newName: registry.plo.quero.local/tools/curupira
+    newName: registry.example.internal/tools/curupira
     newTag: staging
 
 configMapGenerator:
@@ -1597,7 +1597,7 @@ secretGenerator:
 ### FluxCD Integration
 
 ```yaml
-# In novaskyn-staging kustomization.yaml
+# In app-staging kustomization.yaml
 resources:
   # Existing resources...
   - tools/curupira/  # Add Curupira to staging
@@ -1682,4 +1682,4 @@ Curupira is part of the Nexus platform and follows the same licensing terms.
 - **MCP Specification**: https://modelcontextprotocol.io
 - **Chrome DevTools Protocol**: https://chromedevtools.github.io/devtools-protocol/
 - **TypeScript MCP SDK**: https://github.com/modelcontextprotocol/typescript-sdk
-- **NovaSkyn Frontend**: [../novaskyn/frontend-react/](../novaskyn/frontend-react/)
+- **App Frontend**: [../frontend/](../frontend/)

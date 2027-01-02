@@ -1,7 +1,7 @@
 /**
  * Panda CSS Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for Panda CSS debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's Panda CSS 1.1.x atomic CSS architecture
+ * Made for the app's Panda CSS 1.1.x atomic CSS architecture
  */
 
 export const pandaCSSToolSchemas = {

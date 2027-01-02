@@ -1,7 +1,7 @@
 /**
  * React Hook Form Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for React Hook Form debugging tools
- * Tailored for NovaSkyn's form management architecture
+ * Made for the app's form management architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

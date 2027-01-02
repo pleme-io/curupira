@@ -1,7 +1,7 @@
 /**
  * React Router Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for React Router debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's React Router navigation architecture
+ * Made for the app's React Router navigation architecture
  */
 
 export const reactRouterToolSchemas = {

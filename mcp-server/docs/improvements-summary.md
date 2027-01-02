@@ -52,7 +52,7 @@ This document summarizes all the improvements made to the Curupira MCP server to
 storage:
   minio:
     enabled: true
-    endPoint: "minio.infrastructure.plo.quero.local"
+    endPoint: "minio.example.internal"
     port: 31900
     bucket: "curupira-screenshots"
 ```

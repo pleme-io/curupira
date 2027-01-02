@@ -1,7 +1,7 @@
 /**
  * Panda CSS Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for Panda CSS debugging tools
- * Tailored for NovaSkyn's Panda CSS 1.1.x atomic CSS architecture
+ * Made for the app's Panda CSS 1.1.x atomic CSS architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

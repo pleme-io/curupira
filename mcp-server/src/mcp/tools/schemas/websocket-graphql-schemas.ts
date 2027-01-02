@@ -1,7 +1,7 @@
 /**
  * WebSocket/GraphQL Subscription Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for WebSocket and GraphQL subscription debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's real-time GraphQL architecture
+ * Made for the app's real-time GraphQL architecture
  */
 
 export const websocketGraphQLToolSchemas = {

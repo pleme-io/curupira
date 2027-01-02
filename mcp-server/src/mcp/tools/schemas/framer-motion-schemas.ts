@@ -1,7 +1,7 @@
 /**
  * Framer Motion Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for Framer Motion animation debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's animation and interaction architecture
+ * Made for the app's animation and interaction architecture
  */
 
 export const framerMotionToolSchemas = {

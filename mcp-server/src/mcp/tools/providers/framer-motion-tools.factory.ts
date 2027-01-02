@@ -1,7 +1,7 @@
 /**
  * Framer Motion Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for Framer Motion animation debugging tools
- * Tailored for NovaSkyn's animation and interaction architecture
+ * Made for the app's animation and interaction architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

@@ -1,7 +1,7 @@
 /**
  * Apollo Client Tool JSON Schemas - Level 2 (MCP Core)
  * JSON Schema definitions for Apollo Client debugging tools following MCP protocol requirements
- * Tailored for NovaSkyn's Apollo Client 3.13.x architecture
+ * Made for the app's Apollo Client 3.13.x architecture
  */
 
 export const apolloToolSchemas = {

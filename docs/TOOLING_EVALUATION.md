@@ -52,7 +52,7 @@ After comprehensive research, **TypeScript** emerges as the optimal language cho
 **Pros:**
 - Official Go SDK (maintained with Google)
 - Good for high-performance servers
-- Follows NovaSkyn's "no shell scripts" philosophy
+- Follows the "no shell scripts" philosophy
 
 **Cons:**
 - Cannot be used for Chrome Extension

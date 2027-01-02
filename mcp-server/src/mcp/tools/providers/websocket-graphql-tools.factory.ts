@@ -1,7 +1,7 @@
 /**
  * WebSocket/GraphQL Subscription Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for WebSocket and GraphQL subscription debugging tools
- * Tailored for NovaSkyn's real-time GraphQL architecture
+ * Made for the app's real-time GraphQL architecture
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';

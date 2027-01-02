@@ -1,7 +1,7 @@
 /**
  * Vite Development Tool Provider Factory - Level 2 (MCP Core)
  * Factory implementation for Vite development server debugging tools
- * Tailored for NovaSkyn's Vite build and development environment
+ * Made for the app's Vite build and development environment
  */
 
 import type { IToolProviderFactory, ProviderDependencies } from '../provider.factory.js';
