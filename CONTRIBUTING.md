@@ -4,7 +4,7 @@ Thank you for your interest in contributing to Curupira! We're excited to have y
 
 ## Code of Conduct
 
-Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md) to ensure a welcoming environment for all contributors.
+Be kind and fair to everybody who works on this project.
 
 ## Getting Started
 

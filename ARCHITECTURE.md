@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira Architecture Documentation
 
 ## Overview

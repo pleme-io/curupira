@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira Usage Guide
 
 This guide provides practical examples and best practices for using Curupira to debug web applications with Claude.

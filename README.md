@@ -27,12 +27,13 @@ Curupira is a Model Context Protocol (MCP) debugging tool that provides AI assis
 
 ## 📚 Documentation
 
-- [API Documentation](./docs/API.md) - Complete API reference for all resources, tools, and prompts
-- [CLI Reference](./docs/CLI.md) - Command-line interface documentation
-- [Development Guide](./docs/DEVELOPMENT.md) - Development setup and architecture
-- [Usage Examples](./docs/EXAMPLES.md) - Common debugging scenarios and integration examples
-- [Troubleshooting Guide](./docs/TROUBLESHOOTING.md) - Solutions for common issues
-- [Architecture](./ARCHITECTURE.md) - System architecture and design
+- [What the server offers](./docs/API.md): tools, resources, prompts, configuration
+- [The two command lines](./docs/CLI.md): `curupira-mcp` and `curupira`
+- [Site profiles](./crates/curupira-sites/README.md): a console or an app described as data
+- [Pictures in MinIO](./mcp-server/docs/minio-integration.md)
+
+The other pages in `docs/`, [ARCHITECTURE.md](./ARCHITECTURE.md) and [SPEC.md](./SPEC.md) are from
+February 2026 or before. They say what was so on their day.
 
 ## Quick Start
 

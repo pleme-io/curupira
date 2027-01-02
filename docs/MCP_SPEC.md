@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira - MCP Frontend Debugging Tool Specification
 
 ## Overview

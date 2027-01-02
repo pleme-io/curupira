@@ -1,3 +1,6 @@
+---
+kind: receipt
+---
 # WebSocket Verification Issues with Chrome DevTools Protocol - Research Report
 
 ## Executive Summary

@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira Task Dependency Graph
 
 ## Dependency-Driven Development Structure

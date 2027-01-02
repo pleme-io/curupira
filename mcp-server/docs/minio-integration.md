@@ -1,3 +1,9 @@
+---
+kind: howto
+watches: mcp-server/src/config/nexus-config.ts, mcp-server/src/mcp/tools/providers/screenshot-tools.factory.ts
+checked: 2027-01-02
+seal: ee5d569f70cd
+---
 # MinIO Integration for Screenshot Storage
 
 ## Overview
@@ -14,7 +20,7 @@ Browser → CDP Screenshot → Curupira → MinIO Storage → Signed URL → MCP
 
 ## Implementation Details
 
-### 1. MinIO Service (`src/infrastructure/storage/minio.service.ts`)
+### 1. MinIO Service (`mcp-server/src/infrastructure/storage/minio.service.ts`)
 - Implements `IMinIOService` interface with dependency injection
 - Methods:
   - `store()`: Upload buffer to MinIO
@@ -39,11 +45,11 @@ Browser → CDP Screenshot → Curupira → MinIO Storage → Signed URL → MCP
 storage:
   minio:
     enabled: true
-    endPoint: "minio.infrastructure.plo.quero.local"
+    endPoint: "minio.example.com"
     port: 31900
     useSSL: false
-    accessKey: "minioadmin"
-    secretKey: "minioadmin"
+    accessKey: "…"
+    secretKey: "…"
     bucket: "curupira-screenshots"
     region: "us-east-1"
     signedUrlExpiry: 3600
@@ -52,7 +58,7 @@ storage:
 ### Environment Variables
 ```bash
 STORAGE_MINIO_ENABLED=true
-STORAGE_MINIO_ENDPOINT=minio.infrastructure.plo.quero.local
+STORAGE_MINIO_ENDPOINT=minio.example.com
 STORAGE_MINIO_PORT=31900
 STORAGE_MINIO_ACCESS_KEY=your-access-key
 STORAGE_MINIO_SECRET_KEY=your-secret-key
@@ -110,16 +116,3 @@ export STORAGE_MINIO_ENDPOINT=localhost
 ```
 
 3. Take screenshot via MCP tools - response will contain MinIO URL
-
-## PLO Cluster Access
-
-When running from host (not in Kubernetes):
-- MinIO API: `http://minio.infrastructure.plo.quero.local:31900`
-- MinIO Console: `http://minio-console.infrastructure.plo.quero.local`
-
-## Future Enhancements
-
-- [ ] Automatic cleanup of old screenshots
-- [ ] Support for multiple storage backends
-- [ ] Compression before storage
-- [ ] Metadata search capabilities

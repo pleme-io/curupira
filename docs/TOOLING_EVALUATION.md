@@ -1,3 +1,6 @@
+---
+kind: receipt
+---
 # Curupira MCP Architecture - Tooling & Language Evaluation
 
 ## Executive Summary

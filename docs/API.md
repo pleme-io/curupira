@@ -1,553 +1,67 @@
-# Curupira MCP Server API Documentation
+---
+kind: reference
+watches: mcp-server/src/mcp/tools/providers/, mcp-server/src/mcp/resources/, mcp-server/src/mcp/prompts/index.ts, mcp-server/src/infrastructure/container/app.container.ts#registerToolProviders, mcp-server/src/config/nexus-config.ts
+checked: 2027-01-02
+seal: 3e1caed686c9
+---
+# What the MCP server offers
 
-## Overview
+Up: [README](../README.md) · the program: [CLI](CLI.md) · site profiles: [CLAUDE.md](../CLAUDE.md)
 
-Curupira MCP Server provides a Model Context Protocol (MCP) interface for debugging web applications through Chrome DevTools Protocol (CDP). This document describes all available resources, tools, and prompts.
-
-## Table of Contents
-
-- [Resources](#resources)
-  - [Browser Resources](#browser-resources)
-  - [DOM Resources](#dom-resources)
-  - [Network Resources](#network-resources)
-  - [State Resources](#state-resources)
-- [Tools](#tools)
-  - [Chrome Connection Tools](#chrome-connection-tools)
-  - [CDP Tools](#cdp-tools)
-  - [React Tools](#react-tools)
-  - [Framework Tools](#framework-tools)
-  - [State Management Tools](#state-management-tools)
-  - [Development Tools](#development-tools)
-  - [UI/Animation Tools](#uianimation-tools)
-- [Prompts](#prompts)
-- [Configuration](#configuration)
-- [Error Handling](#error-handling)
-
-## Resources
-
-Resources provide read-only access to browser and application state. Resources are registered dynamically based on Chrome connection status.
-
-### Browser Resources
-
-#### `browser://status`
-Get current browser connection status and capabilities.
-
-**Response:**
-```json
-{
-  "connected": true,
-  "serviceUrl": "chrome://localhost:9222",
-  "activeSessions": 1,
-  "sessions": [{
-    "sessionId": "default",
-    "createdAt": "2024-01-15T10:00:00Z",
-    "duration": 0
-  }],
-  "capabilities": {
-    "screenshot": true,
-    "evaluate": true,
-    "navigate": true,
-    "profiling": true,
-    "debugging": true
-  }
-}
-```
-
-### DOM Resources
-
-#### `chrome://dom/tree`
-Get the current DOM tree structure.
-
-**Response:**
-```json
-{
-  "rootNode": {
-    "nodeId": 1,
-    "nodeName": "HTML",
-    "nodeType": 1,
-    "children": [...]
-  }
-}
-```
-
-### Network Resources
-
-#### `chrome://network/requests`
-Get recent network requests.
-
-**Response:**
-```json
-{
-  "requests": [{
-    "requestId": "123",
-    "url": "https://api.example.com/data",
-    "method": "GET",
-    "status": 200,
-    "responseTime": 123
-  }]
-}
-```
-
-#### `chrome://network/websockets`
-Get active WebSocket connections.
-
-**Response:**
-```json
-{
-  "connections": [{
-    "url": "wss://ws.example.com",
-    "state": "open",
-    "messages": []
-  }]
-}
-```
-
-### State Resources
-
-#### `chrome://state/react`
-Get React component state information.
-
-#### `chrome://state/apollo`
-Get Apollo GraphQL cache state.
-
-#### `chrome://state/zustand`
-Get Zustand store state.
-
-### React Resources
-
-#### `react://components`
-Get React component tree.
-
-**Response:**
-```json
-{
-  "components": [
-    {
-      "id": "1",
-      "name": "App",
-      "type": "function",
-      "props": {
-        "title": "My App"
-      },
-      "state": null,
-      "hooks": ["useState", "useEffect"],
-      "children": ["2", "3"],
-      "depth": 0
-    }
-  ],
-  "total": 15,
-  "reactVersion": "18.2.0"
-}
-```
-
-#### `react://component/{id}`
-Get specific component details.
-
-**Parameters:**
-- `id`: Component ID from the component tree
-
-**Response:**
-```json
-{
-  "id": "1",
-  "name": "UserProfile",
-  "type": "function",
-  "props": {
-    "userId": 123,
-    "showAvatar": true
-  },
-  "hooks": [
-    {
-      "type": "useState",
-      "value": { "loading": false }
-    }
-  ],
-  "fiber": {
-    "effectTag": 0,
-    "elementType": "function"
-  }
-}
-```
-
-#### `react://performance`
-Get React performance metrics.
-
-**Response:**
-```json
-{
-  "slowComponents": [
-    {
-      "name": "ExpensiveList",
-      "renderTime": 125.5,
-      "renderCount": 10
-    }
-  ],
-  "totalRenders": 150,
-  "averageRenderTime": 15.2
-}
-```
-
-### State Management Resources
-
-#### `xstate://machines`
-Get all XState machines.
-
-**Response:**
-```json
-{
-  "machines": [
-    {
-      "id": "auth",
-      "state": "authenticated",
-      "context": {
-        "user": { "id": 123 }
-      }
-    }
-  ]
-}
-```
-
-#### `zustand://stores`
-Get all Zustand stores.
-
-**Response:**
-```json
-{
-  "stores": [
-    {
-      "name": "useCartStore",
-      "state": {
-        "items": [],
-        "total": 0
-      }
-    }
-  ]
-}
-```
-
-### Network Resources
-
-#### `network://requests`
-Get recent network requests (last 500).
-
-**Response:**
-```json
-{
-  "requests": [
-    {
-      "id": "req-1",
-      "url": "https://api.example.com/users",
-      "method": "GET",
-      "status": 200,
-      "type": "xhr",
-      "duration": 125,
-      "size": 2048
-    }
-  ],
-  "total": 45,
-  "stats": {
-    "totalSize": 150000,
-    "totalDuration": 5000,
-    "failedCount": 2
-  }
-}
-```
+`tools/list` of a running server is the list, with each tool's parameters. This page says what
+families there are. Every tool is there from the start; one that needs Chrome says so when no
+Chrome is connected.
 
 ## Tools
 
-Tools provide actions to interact with the browser and debug applications. All tools are registered at startup but require Chrome connection to function.
+| Family | Tools |
+|---|---|
+| Connect | `chrome_discover` `chrome_connect` `chrome_status` `chrome_disconnect` `chrome_launch` `chrome_kill` |
+| The page | `cdp_navigate` `cdp_reload` `cdp_evaluate` `cdp_get_cookies` `cdp_set_cookie` `cdp_clear_cookies` |
+| Where am I | `navigate` `reload` `back` `forward` `get_current_url` `get_history` `wait_for_navigation` |
+| DOM | `dom_query_selector` `dom_click` `dom_get_text` `dom_get_attributes` `dom_set_value` `dom_wait_for_selector` |
+| CSS | `css_get_computed_styles` `css_get_css_variables` `css_get_media_queries` `css_get_stylesheets` `css_get_animations` `css_inject_styles` |
+| Console | `console_get_messages` `console_execute` `console_monitor` `console_clear` |
+| Network | `network_enable` `network_disable` `network_get_requests` `network_mock_request` `network_throttle` `network_get_cookies` `network_clear_cookies` `network_clear_cache` |
+| Storage | `get_local_storage` `set_local_storage` `get_session_storage` `get_cookies` `set_cookie` `clear_storage` `get_indexeddb_info` `get_storage_usage` |
+| Debugger | `debugger_enable` `debugger_disable` `debugger_pause` `debugger_resume` `debugger_step` `debugger_set_breakpoint` `debugger_remove_breakpoint` `debugger_list_breakpoints` `debugger_set_exception_breakpoints` `debugger_get_stack_trace` `debugger_evaluate_expression` |
+| Performance | `performance_get_metrics` `performance_start_timeline` `performance_stop_timeline` `performance_measure_js` `performance_memory_snapshot` `performance_get_coverage` `performance_analyze_runtime` |
+| React | `react_detect_version` `react_get_component_tree` `react_find_component` `react_inspect_component` `react_inspect_hooks` `react_analyze_rerenders` `react_capture_state_snapshot` `react_profiler` |
+| React's libraries | `react_router_*` `react_hook_form_*` `framer_motion_*` |
+| State | `apollo_*` `zustand_*` `xstate_*` `tanstack_*` |
+| Build and style | `vite_*` `panda_css_*` `framework_detect` `framework_version` `framework_devtools` |
+| Live connections | `websocket_detect` `websocket_inspect` `websocket_send_message` `graphql_subscription_inspect` `realtime_connection_monitor` |
+| Security | `security_scan` `validate_csp` `check_permissions` `sanitize_data` |
+| Sites | `site_*`: a console or an app described as data, see [CLAUDE.md](../CLAUDE.md) |
+| Pictures | off by default; `features.screenshots.enabled` brings `capture_screenshot`, `capture_element_screenshot`, `capture_viewport`, `create_pdf` and the screencast |
 
-### Chrome Connection Tools
+## Resources
 
-#### `chrome_connect`
-Connect to Chrome browser via CDP.
-
-**Parameters:**
-```json
-{
-  "host": "localhost",
-  "port": 3000,
-  "timeout": 5000
-}
-```
-
-#### `chrome_disconnect`
-Disconnect from Chrome browser.
-
-#### `chrome_list_targets`
-List all available Chrome targets/tabs.
-
-### CDP Tools
-
-#### `cdp_evaluate`
-Evaluate JavaScript expression in the browser.
-
-**Parameters:**
-```json
-{
-  "expression": "document.title",
-  "sessionId": "optional-session-id"
-}
-```
-
-#### `cdp_navigate`
-Navigate to a URL.
-
-**Parameters:**
-```json
-{
-  "url": "https://example.com",
-  "sessionId": "optional-session-id"
-}
-```
-
-#### `cdp_get_cookies`
-Get browser cookies.
-
-**Parameters:**
-```json
-{
-  "urls": ["https://example.com"],
-  "sessionId": "optional-session-id"
-}
-```
-
-### React Tools
-
-#### `react_detect_version`
-Detect React version and DevTools availability.
-
-#### `react_get_component_tree`
-Get the React component tree structure.
-
-**Parameters:**
-```json
-{
-  "rootSelector": "#root",
-  "maxDepth": 10,
-  "includeProps": true
-}
-```
-
-#### `react_inspect_component`
-Inspect a specific React component.
-
-**Parameters:**
-```json
-{
-  "componentSelector": "App > Header",
-  "includeProps": true,
-  "includeState": true,
-  "includeHooks": true
-}
-```
-
-#### `react_analyze_rerenders`
-Analyze component re-renders for performance.
-
-**Parameters:**
-```json
-{
-  "componentSelector": "MyComponent",
-  "duration": 5000
-}
-```
-
-### DOM Tools
-
-#### `dom_query_selector`
-Find DOM elements using CSS selectors.
-
-**Parameters:**
-```json
-{
-  "selector": ".btn-primary",
-  "all": false
-}
-```
-
-#### `dom_click`
-Click a DOM element.
-
-**Parameters:**
-```json
-{
-  "selector": "#submit-btn"
-}
-```
-
-### Network Tools
-
-#### `network_get_requests`
-Get recent network requests.
-
-#### `network_get_websockets`
-Get active WebSocket connections.
-
-#### `network_intercept_requests`
-Intercept and modify network requests.
-
-### Storage Tools
-
-#### `get_local_storage`
-Get localStorage items.
-
-#### `get_session_storage`
-Get sessionStorage items.
-
-#### `get_cookies`
-Get browser cookies.
-
-#### `set_cookie`
-Set a browser cookie.
-
-### Console Tools
-
-#### `console_get_messages`
-Get console log messages.
-
-#### `console_execute`
-Execute code in the browser console.
-
-#### `console_clear`
-Clear the console.
-
-### Debugger Tools
-
-#### `debugger_enable`
-Enable Chrome debugger.
-
-#### `debugger_pause`
-Pause JavaScript execution.
-
-#### `debugger_resume`
-Resume JavaScript execution.
-
-#### `debugger_set_breakpoint`
-Set a breakpoint.
-
-### State Management Tools
-
-#### `apollo_get_cache`
-Get Apollo GraphQL cache state.
-
-#### `zustand_get_stores`
-Get Zustand store states.
-
-#### `xstate_get_machines`
-Get XState machine states.
-
-#### `tanstack_query_get_cache`
-Get TanStack Query cache.
-
-### Development Tools
-
-#### `vite_dev_server_info`
-Get Vite dev server information.
-
-#### `react_router_get_routes`
-Get React Router routes.
-
-#### `react_hook_form_get_forms`
-Get React Hook Form states.
-
-### UI/Animation Tools
-
-#### `framer_motion_get_animations`
-Get Framer Motion animations.
-
-#### `panda_css_get_styles`
-Get Panda CSS styles and tokens.
+| Address | Holds |
+|---|---|
+| `browser://status` | is Chrome connected, and what it can do |
+| `dom://current` | the page's DOM |
+| `network://requests`, `network://performance` | what the page asked for, and how long it took |
+| `state://overview`, `state://react`, `state://apollo`, `state://xstate`, `state://zustand` | the state of the page's libraries |
 
 ## Prompts
 
-Prompts provide pre-configured debugging scenarios for common use cases.
-
-### `debug-lazy-loading`
-Debug lazy-loaded component issues.
-
-**Arguments:**
-- `componentName` (required): Name of the component having issues
-
-### `trace-graphql-error`
-Trace GraphQL query errors.
-
-**Arguments:**
-- `operation` (required): GraphQL operation name
-- `error` (required): Error message
-
-### `profile-performance`
-Profile component render performance.
-
-**Arguments:**
-- `component` (optional): Component to profile
+`debug-lazy-loading` (`componentName`), `trace-graphql-error` (`operation`, `error`),
+`profile-performance` (`component`, may be left out).
 
 ## Configuration
 
-Curupira follows the Nexus configuration pattern: Base YAML → Environment YAML → Environment Variables.
+`mcp-server/config/base.yaml`, then the file of the environment (`NODE_ENV`, else `ENVIRONMENT`, else
+`development`), then environment variables. `CURUPIRA_CONFIG_PATH` naming a `.yaml` or `.yml` file
+takes the place of both files.
 
-### Configuration Files
-
-```yaml
-# config/base.yaml
-server:
-  name: "curupira-mcp-server"
-  version: "1.1.3"
-  host: "localhost"
-  port: 8080
-
-chrome:
-  serviceUrl: "http://localhost:3000"
-  connectTimeout: 5000
-
-transports:
-  websocket:
-    enabled: true
-  http:
-    enabled: true
-  sse:
-    enabled: true
-```
-
-### Environment Variables
-
-All configuration can be overridden via environment variables:
-
-```bash
-# Server
-SERVER_HOST=0.0.0.0
-SERVER_PORT=8080
-
-# Chrome
-CHROME_SERVICE_URL=http://browserless:3000
-CHROME_DISCOVERY_ENABLED=true
-
-# Logging
-LOGGING_LEVEL=debug
-
-# Storage
-STORAGE_MINIO_ENABLED=true
-```
-
-## Error Handling
-
-All errors follow a consistent format:
-
-```json
-{
-  "error": "Chrome not connected",
-  "code": "CHROME_DISCONNECTED",
-  "details": {
-    "suggestion": "Use chrome_connect tool first"
-  }
-}
-```
-
-### Common Error Codes
-
-- `CHROME_DISCONNECTED`: Chrome browser not connected
-- `SESSION_NOT_FOUND`: Invalid session ID
-- `TOOL_EXECUTION_FAILED`: Tool failed to execute
-- `RESOURCE_NOT_FOUND`: Requested resource not found
-- `INVALID_PARAMETERS`: Invalid tool parameters
-
+| Variable | Sets |
+|---|---|
+| `SERVER_HOST` `SERVER_PORT` `SERVER_ENVIRONMENT` | `server.*` |
+| `LOGGING_LEVEL` `LOGGING_PRETTY` | `logging.*` |
+| `TRANSPORT_WEBSOCKET_ENABLED` `TRANSPORT_HTTP_ENABLED` `TRANSPORT_SSE_ENABLED` | `transports.*` |
+| `AUTH_ENABLED` `AUTH_JWT_SECRET` | `auth.*` |
+| `CHROME_ENABLED` `CHROME_SERVICE_URL` `CHROME_DISCOVERY_*` | `chrome.*` |
+| `RATE_LIMIT_ENABLED` `RATE_LIMIT_MAX` `CORS_ORIGINS` | limits and origins |
+| `STORAGE_MINIO_*` | where large pictures go, see [minio-integration](../mcp-server/docs/minio-integration.md) |
+| `FEATURES_SCREENSHOTS_ENABLED` `CURUPIRA_SITES_PER_PAGE_TOOLS` | `features.*` |

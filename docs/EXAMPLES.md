@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira MCP Server - Usage Examples
 
 ## Table of Contents

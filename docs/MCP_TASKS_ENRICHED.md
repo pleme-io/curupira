@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira Implementation Tasks - Enriched with Dependencies
 
 ## Overview

@@ -1,3 +1,6 @@
+---
+kind: receipt
+---
 # Curupira Performance Report
 
 Generated: 2024-12-20

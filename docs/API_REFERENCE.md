@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira MCP API Reference
 
 This document provides a comprehensive reference for all resources and tools available in the Curupira MCP server.

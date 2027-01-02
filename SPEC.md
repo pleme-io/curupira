@@ -1,3 +1,7 @@
+---
+kind: receipt
+standing: historical
+---
 # Curupira MCP Server Specification
 
 ## Overview

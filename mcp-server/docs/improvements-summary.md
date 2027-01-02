@@ -1,3 +1,6 @@
+---
+kind: receipt
+---
 # Curupira MCP Server Improvements Summary
 
 This document summarizes all the improvements made to the Curupira MCP server to enhance Chrome DevTools Protocol debugging capabilities.
